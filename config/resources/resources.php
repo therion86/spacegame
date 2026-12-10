@@ -46,7 +46,7 @@ return [
                           'description' => 'Integrierte Baugruppen aus Mikrochips und Legierungen.'],
         // Kapazitäten (nicht lagerfähig bzw. ohne Lagergrenze)
         'research_points' => ['name' => 'Forschungspunkte', 'category' => 'capacity', 'storage' => 'none', 'rarity' => 1, 'base_price' => 0.0, 'volume' => 0.0, 'tradeable' => false, 'phase' => 1, 'icon' => 'research',
-                          'description' => 'Wissenschaftliche Erkenntnisse. Werden ab Phase 2 in Forschungsprojekte investiert.'],
+                          'description' => 'Wissenschaftliche Erkenntnisse. Werden imperiumsweit in Forschungsprojekte investiert.'],
         // Währung (imperiumsweit)
         'credits'     => ['name' => 'Credits',         'category' => 'currency', 'storage' => 'none', 'rarity' => 1, 'base_price' => 1.0, 'volume' => 0.0, 'tradeable' => false, 'phase' => 1, 'icon' => 'credits',
                           'description' => 'Imperiumsweite Verrechnungseinheit.'],

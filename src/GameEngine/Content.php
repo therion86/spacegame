@@ -16,6 +16,8 @@ final class Content
     private array $buildings;
     /** @var array<string, array<string, mixed>> */
     private array $species;
+    /** @var array<string, array<string, mixed>> */
+    private array $technologies;
     /** @var array<string, mixed> */
     private array $balance;
     /** @var array<string, mixed> */
@@ -39,6 +41,8 @@ final class Content
         $b = $load('buildings/buildings.php');
         $s = $load('species/species.php');
         $m = $load('station_modules/station_modules.php');
+        $t = $load('technologies/technologies.php');
+        $this->technologies = $t['technologies'];
         $this->resources = $r['resources'];
         $this->buildings = $b['buildings'];
         $this->species = $s['species'];
@@ -50,6 +54,7 @@ final class Content
             'buildings' => (int) $b['version'],
             'species' => (int) $s['version'],
             'station_modules' => (int) $m['version'],
+            'technologies' => (int) $t['version'],
             'balance' => (int) $this->balance['version'],
             'universe' => (int) $this->universe['generator_version'],
         ];
@@ -88,6 +93,23 @@ final class Content
     public function hasBuilding(string $id): bool
     {
         return isset($this->buildings[$id]);
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    public function technologies(): array
+    {
+        return $this->technologies;
+    }
+
+    /** @return array<string, mixed> */
+    public function technology(string $id): array
+    {
+        return $this->technologies[$id] ?? throw new \OutOfBoundsException("Unbekannte Technologie: $id");
+    }
+
+    public function hasTechnology(string $id): bool
+    {
+        return isset($this->technologies[$id]);
     }
 
     /** @return array<string, array<string, mixed>> */
@@ -147,6 +169,8 @@ final class Content
         foreach (array_keys($this->buildings) as $id) {
             $this->visitRequirements((string) $id, $state);
         }
+        // Technologiebaum: DAG, Verweise, Erreichbarkeit (auch über Gebäude)
+        \Aeternis\Research\TechTree::validate($this->technologies, $this->buildings, $this->resources);
     }
 
     /** @param array<string, int> $state 1 = in Bearbeitung, 2 = fertig */

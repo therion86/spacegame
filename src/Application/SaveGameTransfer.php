@@ -6,6 +6,7 @@ namespace Aeternis\Application;
 
 use Aeternis\Buildings\BuildQueueService;
 use Aeternis\Domain\GameException;
+use Aeternis\Research\ResearchService;
 use Aeternis\GameEngine\Content;
 use Aeternis\Infrastructure\Database\Database;
 use Aeternis\Simulation\EventQueue;
@@ -63,6 +64,8 @@ final class SaveGameTransfer
                 'is_ai' => (int) $e['is_ai'] === 1, 'ai_personality' => $e['ai_personality'], 'homeworld' => $e['homeworld_coord'],
                 'credits' => $this->balances('empire', (int) $e['id']),
                 'discovered' => array_column($this->db->fetchAll("SELECT coord FROM discovered_objects WHERE empire_id = ? AND object_type = 'system'", [(int) $e['id']]), 'coord'),
+                'technologies' => array_map('intval', array_column($this->db->fetchAll('SELECT technology_id, level FROM empire_technologies WHERE empire_id = ?', [(int) $e['id']]), 'level', 'technology_id')),
+                'research_orders' => $this->researchOrders((int) $e['id']),
             ];
         }
         foreach ($colonies as $c) {
@@ -76,6 +79,31 @@ final class SaveGameTransfer
                     'building_id' => $o['building_id'], 'target_level' => (int) $o['target_level'],
                     'start_at' => (int) $o['start_at'], 'finish_at' => (int) $o['finish_at'], 'cost' => json_decode((string) $o['cost_json'], true),
                 ], $this->db->fetchAll("SELECT * FROM build_orders WHERE colony_id = ? AND status = 'pending' ORDER BY start_at, id", [(int) $c['id']])),
+            ];
+        }
+        return $out;
+    }
+
+    /**
+     * Offene Forschungsaufträge; Buchungen je Kolonie über die Koordinate statt der internen ID.
+     * @return list<array<string, mixed>>
+     */
+    private function researchOrders(int $empireId): array
+    {
+        $coords = array_column($this->db->fetchAll('SELECT c.id, b.coord FROM colonies c JOIN celestial_bodies b ON b.id = c.body_id WHERE c.empire_id = ?', [$empireId]), 'coord', 'id');
+        $out = [];
+        foreach ($this->db->fetchAll("SELECT * FROM research_orders WHERE empire_id = ? AND status = 'pending' ORDER BY start_at, id", [$empireId]) as $o) {
+            $debits = [];
+            foreach ((array) json_decode((string) $o['debits_json'], true) as $cid => $amounts) {
+                if (isset($coords[(int) $cid])) {
+                    $debits[(string) $coords[(int) $cid]] = $amounts;
+                }
+            }
+            $out[] = [
+                'technology_id' => $o['technology_id'], 'target_level' => (int) $o['target_level'],
+                'colony' => $o['colony_id'] !== null ? ($coords[(int) $o['colony_id']] ?? null) : null,
+                'start_at' => (int) $o['start_at'], 'finish_at' => (int) $o['finish_at'],
+                'cost' => json_decode((string) $o['cost_json'], true), 'debits' => $debits,
             ];
         }
         return $out;
@@ -157,6 +185,32 @@ final class SaveGameTransfer
                     $this->db->execute('UPDATE build_orders SET event_id = ? WHERE id = ?', [$ev, $orderId]);
                 }
             }
+            $colonyByCoord = array_column($this->db->fetchAll('SELECT c.id, b.coord FROM colonies c JOIN celestial_bodies b ON b.id = c.body_id WHERE c.world_id = ?', [$worldId]), 'id', 'coord');
+            foreach ($data['empires'] as $e) {
+                $empireId = $empireMap[(int) $e['ref']];
+                foreach ((array) ($e['technologies'] ?? []) as $tech => $lvl) {
+                    $this->db->insert('empire_technologies', ['empire_id' => $empireId, 'technology_id' => (string) $tech, 'level' => (int) $lvl, 'researched_at' => $nowReal]);
+                }
+                foreach ((array) ($e['research_orders'] ?? []) as $o) {
+                    $debits = [];
+                    foreach ((array) ($o['debits'] ?? []) as $coord => $amounts) {
+                        $cid = $colonyByCoord[(string) Coordinate::parse((string) $coord)] ?? null;
+                        if ($cid !== null) {
+                            $debits[(int) $cid] = (object) $amounts;
+                        }
+                    }
+                    $orderColony = isset($o['colony']) ? ($colonyByCoord[(string) Coordinate::parse((string) $o['colony'])] ?? null) : null;
+                    $orderId = $this->db->insert('research_orders', [
+                        'world_id' => $worldId, 'empire_id' => $empireId, 'colony_id' => $orderColony,
+                        'technology_id' => (string) $o['technology_id'], 'target_level' => (int) $o['target_level'], 'status' => 'pending',
+                        'start_at' => (int) $o['start_at'] + $shift, 'finish_at' => (int) $o['finish_at'] + $shift,
+                        'cost_json' => json_encode($o['cost'], JSON_THROW_ON_ERROR), 'debits_json' => json_encode((object) $debits, JSON_THROW_ON_ERROR),
+                        'created_at' => $nowReal,
+                    ]);
+                    $ev = $this->events->schedule($worldId, ResearchService::EVENT, 'research_order', $orderId, (int) $o['finish_at'] + $shift, ['empire_id' => $empireId], 100, 1, $nowReal);
+                    $this->db->execute('UPDATE research_orders SET event_id = ? WHERE id = ?', [$ev, $orderId]);
+                }
+            }
             foreach ($data['empires'] as $e) {
                 if (!empty($e['homeworld'])) {
                     $this->db->execute('UPDATE empires SET homeworld_body_id = ? WHERE id = ?', [$bodyIds[(string) Coordinate::parse((string) $e['homeworld'])], $empireMap[(int) $e['ref']]]);
@@ -222,6 +276,30 @@ final class SaveGameTransfer
             foreach ((array) ($e['credits'] ?? []) as $res => $amt) {
                 if (!$this->content->hasResource((string) $res) || !is_int($amt) || $amt < 0) {
                     $fail('Credits');
+                }
+            }
+            foreach ((array) ($e['technologies'] ?? []) as $tech => $lvl) {
+                if (!$this->content->hasTechnology((string) $tech) || !is_int($lvl) || $lvl < 1 || $lvl > (int) $this->content->technology((string) $tech)['max_level']) {
+                    $fail('Technologie');
+                }
+            }
+            foreach ((array) ($e['research_orders'] ?? []) as $o) {
+                if (!is_array($o) || !$this->content->hasTechnology((string) ($o['technology_id'] ?? '')) || !is_int($o['target_level'] ?? null)
+                    || $o['target_level'] < 1 || $o['target_level'] > (int) $this->content->technology((string) $o['technology_id'])['max_level']
+                    || !is_int($o['start_at'] ?? null) || !is_int($o['finish_at'] ?? null) || $o['finish_at'] < $o['start_at'] || !is_array($o['cost'] ?? null)) {
+                    $fail('Forschungsauftrag');
+                }
+                foreach ((array) ($o['debits'] ?? []) as $coord => $amounts) {
+                    try {
+                        Coordinate::parse((string) $coord);
+                    } catch (\Throwable) {
+                        $fail('Forschungsbuchung');
+                    }
+                    foreach ((array) $amounts as $res => $amt) {
+                        if (!$this->content->hasResource((string) $res) || !is_int($amt) || $amt < 0) {
+                            $fail('Forschungsbuchung');
+                        }
+                    }
                 }
             }
         }

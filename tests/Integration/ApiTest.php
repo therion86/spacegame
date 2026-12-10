@@ -130,6 +130,48 @@ final class ApiTest extends GameTestCase
         self::assertSame(404, $s);
     }
 
+    public function testResearchEndpoints(): void
+    {
+        $this->boot();
+        [$s, $d] = $this->call('POST', '/api/v1/worlds', ['name' => 'Lab', 'empire_name' => 'Laborreich', 'species_id' => 'terran', 'seed' => 'lab', 'speed' => 1]);
+        self::assertSame(201, $s);
+        $wid = $d['world']['id'];
+        [$s, $fd] = $this->call('POST', "/api/v1/worlds/$wid/found", ['coord' => $this->findHomeworldCoord((int) $d['world']['seed']), 'colony_name' => 'Wissen']);
+        self::assertSame(201, $s);
+        $cid = $fd['colony_id'];
+
+        [$s, $rd] = $this->call('GET', "/api/v1/worlds/$wid/research");
+        self::assertSame(200, $s);
+        self::assertNotEmpty($rd['technologies']);
+        self::assertArrayHasKey('research_points', $rd);
+
+        // Ohne Labor: Voraussetzung fehlt
+        [$s, $err] = $this->call('POST', '/api/v1/research-orders', ['colony_id' => $cid, 'technology_id' => 'basic_science']);
+        self::assertSame(422, $s);
+        self::assertSame('REQUIREMENTS_NOT_MET', $err['error']['code']);
+
+        $this->app->db->execute('INSERT INTO building_instances (colony_id, building_id, level, enabled) VALUES (?, ?, 1, 1)', [$cid, 'research_lab']);
+        $this->app->ledger->credit($wid, 'colony', $cid, ['research_points' => 1_000_000], 'test', null, null, $this->clock->realNowMs());
+
+        [$s] = $this->call('POST', '/api/v1/research-orders', ['colony_id' => $cid, 'technology_id' => 'basic_science'], [], false);
+        self::assertSame(403, $s, 'CSRF ist Pflicht');
+        [$s, $od] = $this->call('POST', '/api/v1/research-orders', ['colony_id' => $cid, 'technology_id' => 'basic_science']);
+        self::assertSame(201, $s, json_encode($od));
+        [$s, $rd] = $this->call('GET', "/api/v1/worlds/$wid/research");
+        self::assertCount(1, $rd['queue']);
+
+        // Fremder Benutzer sieht und storniert den Auftrag nicht
+        $other = $this->app->users->register('forscherfremd', 'sehr-geheimes-passwort');
+        $this->session->set('user_id', (int) $other['id']);
+        [$s] = $this->call('DELETE', '/api/v1/research-orders/' . $od['order']['id']);
+        self::assertSame(404, $s);
+        $this->session->set('user_id', $this->userId());
+
+        [$s, $cd] = $this->call('DELETE', '/api/v1/research-orders/' . $od['order']['id']);
+        self::assertSame(200, $s, json_encode($cd));
+        self::assertGreaterThan(0, $cd['refund']['research_points']);
+    }
+
     public function testSectorSuitabilityMatchesSystemEligibility(): void
     {
         $this->boot();

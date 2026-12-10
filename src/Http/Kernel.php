@@ -336,6 +336,38 @@ final class Kernel
             return Response::json($res);
         });
 
+        // ---------------- Forschung (imperiumsweit)
+        $r->add('GET', "$api/worlds/{id}/research", function (Request $req) {
+            [$world, $empire] = $this->worldAndEmpire($req);
+            $sim = $this->catchUp((int) $world['id']);
+            $now = $this->app->clock->worldNowMs($world);
+            return Response::json($this->app->research->overview((int) $empire['id'], (int) $world['speed'], $now) + [
+                'time' => $this->timeInfo($world),
+                'simulation' => $sim,
+            ]);
+        });
+        $r->add('POST', "$api/research-orders", fn (Request $req) => $this->idempotent($req, 'research-orders.create', function () use ($req) {
+            $in = $req->json();
+            $row = $this->ownColony((int) ($in['colony_id'] ?? 0));
+            $this->catchUp((int) $row['world_id']);
+            $world = $this->app->worlds->requireWorld((int) $row['world_id'], $this->userId());
+            $order = $this->app->research->enqueue((int) $row['empire_id'], (int) $row['id'], (string) ($in['technology_id'] ?? ''), $this->app->clock->worldNowMs($world));
+            return Response::json(['order' => $order, 'time' => $this->timeInfo($world)], 201);
+        }));
+        $r->add('DELETE', "$api/research-orders/{id}", function (Request $req) {
+            $order = $this->app->db->fetchOne('SELECT world_id, empire_id FROM research_orders WHERE id = ?', [$req->intParam('id')]);
+            if ($order === null) {
+                throw new GameException('NOT_FOUND', 'Forschungsauftrag nicht gefunden.', 404);
+            }
+            $world = $this->app->worlds->requireWorld((int) $order['world_id'], $this->userId());
+            $empire = $this->app->worlds->playerEmpire((int) $world['id'], $this->userId());
+            if ((int) $empire['id'] !== (int) $order['empire_id']) {
+                throw new GameException('NOT_FOUND', 'Forschungsauftrag nicht gefunden.', 404);
+            }
+            $this->catchUp((int) $world['id']);
+            return Response::json($this->app->research->cancel((int) $empire['id'], $req->intParam('id'), $this->app->clock->worldNowMs($world)));
+        });
+
         // ---------------- Kolonie aufgeben (prüft Heimatplanetenschutz)
         $r->add('POST', "$api/colonies/{id}/abandon", function (Request $req) {
             $row = $this->ownColony($req->intParam('id'));

@@ -10,12 +10,13 @@ import { buildingArt } from '../ui/buildingArt.js';
 import { PlanetView, planetThumbnail } from '../render/planet.js';
 import { GalaxyMap, SectorMap } from '../render/maps.js';
 import { SystemView } from '../ui/systemView.js';
+import { researchView } from './research.js';
 import { planetFacts, depositsBlock, habitabilityBlock } from '../ui/planetInfo.js';
 
 // Navigation gemäß Spezifikation. phase = geplante Entwicklungsphase (noch nicht implementiert).
 const NAV = [
   ['command', [['overview'], ['planets'], ['resources'], ['buildings'], ['population', 4]]],
-  ['military', [['research', 2], ['shipyard', 2], ['shipEditor', 5], ['fleets', 2], ['stations', 3], ['stationEditor', 3], ['defense', 5]]],
+  ['military', [['research'], ['shipyard', 2], ['shipEditor', 5], ['fleets', 2], ['stations', 3], ['stationEditor', 3], ['defense', 5]]],
   ['space', [['system'], ['galaxy'], ['universe']]],
   ['economy', [['trade', 4], ['tradeRoutes', 4]]],
   ['politics', [['diplomacy', 4], ['espionage', 5], ['expeditions', 6], ['megastructures', 7]]],
@@ -169,21 +170,36 @@ export class GameScreen {
    * Wartezeit, bis `amount` einer Ressource vorrätig ist (bei aktueller Nettoproduktion).
    * @returns {{ms: number|null, reason?: string}} ms = null: mit der aktuellen Produktion nie
    */
-  affordIn(res, amount) {
-    const r = this.colony?.resources?.[res];
-    const have = this.stock(res);
-    if (have >= amount) return { ms: 0 };
+  affordIn(res, amount, src = null) {
+    const r = this._resState(res, src);
+    if (r && r.have >= amount) return { ms: 0 };
     if (!r) return { ms: null, reason: 'auf dieser Kolonie nicht vorhanden' };
     if (r.cap !== null && amount > r.cap) return { ms: null, reason: `Lager zu klein (max. ${num(r.cap)}) – Lager ausbauen` };
-    if (r.rate_per_hour <= 0) return { ms: null, reason: r.rate_per_hour < 0 ? 'Bestand sinkt – Verbrauch übersteigt die Produktion' : 'keine Produktion' };
-    return { ms: Math.ceil(((amount - have) / r.rate_per_hour) * 3_600_000) };
+    if (r.rate <= 0) return { ms: null, reason: r.rate < 0 ? 'Bestand sinkt – Verbrauch übersteigt die Produktion' : 'keine Produktion' };
+    return { ms: Math.ceil(((amount - r.have) / r.rate) * 3_600_000) };
   }
 
-  /** Wartezeit für alle Kosten eines Gebäudes: längste Einzelwartezeit, null wenn eine Ressource nie reicht. */
-  affordAll(cost) {
+  /**
+   * Vorrat, Nettorate und Lagergrenze einer Ressource – aus der aktuellen Kolonie oder aus einer
+   * abweichenden Quelle (z. B. imperiumsweiter Forschungspunktevorrat: {amount, rate_per_hour, at, label}).
+   */
+  _resState(res, src = null) {
+    if (src) {
+      const have = Math.max(0, src.amount + (src.rate_per_hour * (serverNow() - src.at)) / 3_600_000);
+      return { have, rate: src.rate_per_hour, cap: src.cap ?? null, label: src.label };
+    }
+    const r = this.colony?.resources?.[res];
+    return r ? { have: this.stock(res), rate: r.rate_per_hour, cap: r.cap, label: null } : null;
+  }
+
+  /**
+   * Wartezeit für alle Kosten: längste Einzelwartezeit, null wenn eine Ressource nie reicht.
+   * srcs: abweichende Quellen je Ressource (siehe _resState).
+   */
+  affordAll(cost, srcs = {}) {
     let ms = 0;
     for (const [res, v] of Object.entries(cost)) {
-      const a = this.affordIn(res, v);
+      const a = this.affordIn(res, v, srcs[res]);
       if (a.ms === null) return { ms: null, reason: `${state.meta.resources[res]?.name || res}: ${a.reason}` };
       ms = Math.max(ms, a.ms);
     }
@@ -191,20 +207,20 @@ export class GameScreen {
   }
 
   /** Schwebende Ressourcen-Info an einem Kostenelement (Name, Bestand, Fehlmenge, Wartezeit – live). */
-  _costTip(el, res, amount) {
+  _costTip(el, res, amount, src = null) {
     const render = () => {
       const meta = state.meta.resources[res] || { name: res };
-      const r = this.colony?.resources?.[res];
-      const have = this.stock(res);
-      const a = this.affordIn(res, amount);
+      const r = this._resState(res, src);
+      const have = r?.have ?? 0;
+      const a = this.affordIn(res, amount, src);
       const row = (k, v, cls = '') => h('div', { class: 'tip-row' }, h('span', { class: 'faint' }, k), h('span', { class: 'mono ' + cls }, v));
       clear(this.tip);
       append(this.tip, [
         h('div', { class: 'tip-head' }, h('span', { class: 'icon', html: resourceIcon(res) }), meta.name),
         row('Benötigt', num(amount)),
-        row('Vorrat', num(have) + (r?.cap != null ? ` / ${num(r.cap)}` : '')),
+        row(r?.label || 'Vorrat', num(have) + (r?.cap != null ? ` / ${num(r.cap)}` : '')),
         have < amount ? row('Fehlt', num(amount - have), 'bad') : null,
-        r ? row('Netto', rate(r.rate_per_hour), r.rate_per_hour < 0 ? 'bad' : '') : null,
+        r ? row('Netto', rate(r.rate), r.rate < 0 ? 'bad' : '') : null,
         h('div', { class: 'tip-foot ' + (a.ms === 0 ? 'ok' : a.ms === null ? 'bad' : 'warn') },
           a.ms === 0 ? 'Genug vorhanden' : a.ms === null ? 'Nicht erreichbar: ' + a.reason : `Leistbar in ${duration(a.ms)} (${clockTime(serverNow() + a.ms)})`)]);
     };
@@ -224,7 +240,7 @@ export class GameScreen {
       const left = Number(el.dataset.affordAt) - serverNow();
       el.textContent = left > 0 ? `leistbar in ${duration(left)}` : 'jetzt leistbar';
       el.classList.toggle('ready', left <= 0);
-      const btn = el.closest('.bcard')?.querySelector('button[data-wait-afford]');
+      const btn = el.closest('.bcard, .tech-card')?.querySelector('button[data-wait-afford]');
       if (btn && left <= 0) { btn.disabled = false; btn.removeAttribute('data-wait-afford'); }
     }
     this.clock.replaceChildren(h('div', {}, clockTime(serverNow())), h('div', { class: 'faint' }, `Weltzeit · ${this.world.speed}x`));
@@ -360,7 +376,7 @@ export class GameScreen {
     this._renderNav();
     const fn = {
       overview: () => this.vOverview(), planets: () => this.vPlanets(), resources: () => this.vResources(),
-      buildings: () => this.vBuildings(), system: () => this.vSystem(), galaxy: () => this.vGalaxy(),
+      buildings: () => this.vBuildings(), research: () => researchView(this), system: () => this.vSystem(), galaxy: () => this.vGalaxy(),
       universe: () => this.vUniverse(), messages: () => this.vMessages(), settings: () => this.vSettings(),
     }[view];
     if (fn) fn(); else this.main.append(h('div', { class: 'planned-view' }, h('div', { class: 'h2' }, t('nav.' + view)), h('div', {}, 'Diese Ansicht ist für eine spätere Entwicklungsphase geplant.')));

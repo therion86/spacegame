@@ -43,3 +43,12 @@ Statt 8080, weil 8080–8095 auf Entwicklungsrechnern häufig belegt sind (beim 
 
 ## D-014 Stationssystem früh im Datenmodell
 Tabellen `stations`, `station_module_instances` und Moduldefinitionen mit Anschlusspunkten existieren seit 0.1.0, obwohl der Editor erst in Phase 3 kommt. **Warum:** Spezifikation verlangt Berücksichtigung in Architektur und Datenmodell; Ressourcenhalter `station` ist bereits im Ledger vorgesehen.
+
+## D-015 Forschung: gemeinsamer Forschungspunktevorrat, Material vor Ort
+Forschungspunkte werden nicht transportiert. Sie bilden einen gemeinsamen Vorrat aller Kolonien, gebucht wird zuerst aus dem größten Vorrat. Metall, Kristalle usw. zahlt die Kolonie, die den Auftrag erteilt. **Warum:** Die Spezifikation verlangt imperiumsweite Forschung mit Beiträgen mehrerer Forschungsplaneten. Ein echter Transport käme erst mit Flotten (Phase 2, später). Die Buchungen je Kolonie werden gespeichert (`debits_json`), damit Abbrüche exakt dorthin erstatten. Zusätzlich beschleunigt jede Laborstufe im Imperium alle Projekte.
+
+## D-016 Technologieboni über das Modifikatorsystem, Abrechnung vor Aktivierung
+Technologien liefern Zuschläge je Stufe auf dieselben Schlüssel wie Spezies (`mining_output`, `build_speed` …). Die Summe bleibt durch `modifier_sum_min/max` gedeckelt. Beim Abschluss werden alle Kolonien bis zum Abschlusszeitpunkt mit den alten Boni abgerechnet. **Warum:** Ein Bonus darf nicht rückwirkend auf bereits vergangene Produktion wirken. Offline- und Online-Verlauf müssen identisch bleiben (Projektregel 4).
+
+## D-017 Tech-Spalten (`tier`) in der Konfiguration
+Die Spalte im Baum ist ein Konfigurationsfeld und wird nicht berechnet. Die Prüfung verlangt, dass sie größer ist als die Spalte jeder Voraussetzung. **Warum:** Der Baum bleibt stabil, wenn neue Technologien dazukommen, und die Regel schließt Zyklen zusätzlich aus.

@@ -78,11 +78,13 @@ final class BuildQueueService implements EventHandler
         $model = new \Aeternis\Economy\ProductionModel($this->content);
         $speciesId = (string) $row['species_id'];
         $hq = $levels['colony_hq'] ?? 0;
+        $techs = array_keys($this->colonies->technologyLevels((int) $row['empire_id']));
+        $buildBonus = $ctx->modifiers->sum('build_speed');
         $out = [];
         foreach ($this->content->buildings() as $id => $def) {
             $current = $levels[$id] ?? 0;
             $next = $current + ($pendingCount[$id] ?? 0) + 1;
-            $unmet = $this->rules->unmetRequirements($id, $levels, [], $planet, $speciesId);
+            $unmet = $this->rules->unmetRequirements($id, $levels, $techs, $planet, $speciesId);
             // Wirkung der nächsten Stufe: Differenz der Nennwerte
             $effect = $this->effectPreview($model, $ctx, $id, $next);
             $out[] = [
@@ -95,7 +97,7 @@ final class BuildQueueService implements EventHandler
                 'next_level' => $next,
                 'max_level' => (int) $def['max_level'],
                 'cost' => array_map(static fn (int $v) => Units::toUnits($v), $this->rules->cost($id, $next)),
-                'duration_ms' => $this->rules->durationMs($id, $next, $hq, (int) $row['world_speed']),
+                'duration_ms' => $this->rules->durationMs($id, $next, $hq, (int) $row['world_speed'], $buildBonus),
                 'unmet' => $unmet,
                 'available' => $unmet === [] && $next <= (int) $def['max_level'],
                 'effect' => $effect,
@@ -162,7 +164,8 @@ final class BuildQueueService implements EventHandler
                 throw new GameException('MAX_LEVEL', 'Maximale Ausbaustufe erreicht.');
             }
             $planet = $this->colonies->planet($row);
-            $unmet = $this->rules->unmetRequirements($buildingId, $levels, [], $planet, (string) $row['species_id']);
+            $techs = array_keys($this->colonies->technologyLevels((int) $row['empire_id']));
+            $unmet = $this->rules->unmetRequirements($buildingId, $levels, $techs, $planet, (string) $row['species_id']);
             if ($unmet !== []) {
                 throw new GameException('REQUIREMENTS_NOT_MET', 'Voraussetzungen nicht erfüllt.', 422, ['unmet' => $unmet]);
             }
@@ -182,7 +185,8 @@ final class BuildQueueService implements EventHandler
             foreach ($pending as $p) {
                 $start = max($start, $p['finish_at']);
             }
-            $finish = $start + $this->rules->durationMs($buildingId, $target, $levels['colony_hq'] ?? 0, (int) $row['world_speed']);
+            $bonus = $this->colonies->context($row)->modifiers->sum('build_speed');
+            $finish = $start + $this->rules->durationMs($buildingId, $target, $levels['colony_hq'] ?? 0, (int) $row['world_speed'], $bonus);
 
             $orderId = $this->db->insert('build_orders', [
                 'world_id' => $worldId,

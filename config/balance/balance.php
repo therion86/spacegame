@@ -25,6 +25,11 @@ return [
 
     // Bauwarteschlange
     'build_queue_max' => 5,
+    // Forschung (Aeternis\Research): imperiumsweite Warteschlange
+    'research' => [
+        'queue_max' => 3,
+        'lab_speedup' => 0.12,      // je Forschungslaborstufe im ganzen Imperium
+    ],
     'refund_queued' => 1.0,       // noch nicht begonnene Aufträge
     'refund_in_progress' => 0.75, // bereits laufender Auftrag
 

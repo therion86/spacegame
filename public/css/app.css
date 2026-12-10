@@ -342,3 +342,45 @@ table.data tr:hover td { background: rgba(92, 200, 232, 0.03); }
 .costs .afford-in { color: var(--warn); font-size: 0.8rem; }
 .costs .afford-in.ready { color: var(--ok); }
 .costs .afford-in.never { color: var(--bad); }
+
+/* Forschung: Technologiebaum */
+.research-head { align-items: flex-start; gap: 24px; margin-bottom: 14px; }
+.research-stats { display: flex; gap: 22px; }
+.research-stats .v { display: flex; align-items: center; gap: 6px; }
+.research-stats .v .icon { width: 16px; height: 16px; }
+.research-bonuses { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; }
+.research-queue { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.research-queue > .faint { grid-column: 1 / -1; font-size: 0.86rem; }
+.rq-item { padding: 9px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); display: grid; gap: 6px; }
+.rq-item.active { border-color: var(--accent); }
+.rq-name { font-weight: 600; font-size: 0.9rem; }
+.rq-item .bar { height: 4px; background: rgba(255, 255, 255, 0.07); border-radius: 2px; overflow: hidden; }
+.rq-item .bar > span { display: block; height: 100%; width: 0; background: var(--accent); }
+.tech-scroll { overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); background: rgba(4, 9, 18, 0.45); max-height: calc(100vh - 330px); }
+.tech-tree { position: relative; }
+.tech-lines { position: absolute; left: 0; top: 0; pointer-events: none; }
+.tech-lines .tl { fill: none; stroke-width: 1.6; }
+.tech-lines .tl.done { stroke: var(--accent); opacity: 0.85; }
+.tech-lines .tl.open { stroke: var(--line-strong); stroke-dasharray: 5 4; }
+.tech-lines .tl-label { fill: var(--text-faint); font: 10px var(--mono); }
+.tech-card { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; gap: 5px; padding: 10px 12px;
+  background: var(--panel-solid); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.tech-card.open { border-color: var(--line-strong); }
+.tech-card.progress { border-color: rgba(92, 200, 232, 0.55); box-shadow: inset 3px 0 0 var(--accent); }
+.tech-card.maxed { border-color: rgba(95, 211, 154, 0.5); box-shadow: inset 3px 0 0 var(--ok); }
+.tech-card.locked > * { opacity: 0.68; }
+.tc-name { font-weight: 600; font-size: 0.92rem; }
+.tc-level { font-size: 0.78rem; color: var(--accent-2); }
+.tc-area { font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-faint); }
+.tc-pips { display: flex; gap: 3px; }
+.tc-pips span { flex: 1; height: 4px; border-radius: 1px; background: rgba(255, 255, 255, 0.08); }
+.tc-pips span.on { background: var(--accent); }
+.tc-pips span.queued { background: rgba(92, 200, 232, 0.35); }
+.tc-body { flex: 1; display: grid; align-content: start; gap: 3px; font-size: 0.8rem; min-height: 0; overflow: hidden; }
+.tc-body .unmet { font-size: 0.76rem; }
+.tc-unlock { display: flex; align-items: center; gap: 5px; color: var(--gold); }
+.tc-unlock .icon { width: 14px; height: 14px; }
+.tc-foot { display: grid; gap: 6px; }
+.tc-foot .faint.mono { white-space: nowrap; }
+.tc-foot.ok { color: var(--ok); font-size: 0.84rem; }
+.tc-foot .costs { font-size: 0.78rem; gap: 3px 10px; }

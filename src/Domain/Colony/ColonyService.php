@@ -65,6 +65,38 @@ final class ColonyService
         return $this->universe->body((int) $row['world_seed'], Coordinate::parse((string) $row['coord']));
     }
 
+    /**
+     * Erforschte Technologiestufen eines Imperiums.
+     * @return array<string, int>
+     */
+    public function technologyLevels(int $empireId): array
+    {
+        $out = [];
+        foreach ($this->db->fetchAll('SELECT technology_id, level FROM empire_technologies WHERE empire_id = ?', [$empireId]) as $r) {
+            $out[(string) $r['technology_id']] = (int) $r['level'];
+        }
+        return $out;
+    }
+
+    /**
+     * Summe der Technologieboni: Zuschlag je Stufe × erforschte Stufe.
+     * @param array<string, int> $levels
+     * @return array<string, float>
+     */
+    public function technologyModifiers(array $levels): array
+    {
+        $sum = [];
+        foreach ($levels as $tech => $level) {
+            if (!$this->content->hasTechnology($tech)) {
+                continue;
+            }
+            foreach ((array) ($this->content->technology($tech)['effects']['modifiers'] ?? []) as $key => $perLevel) {
+                $sum[$key] = ($sum[$key] ?? 0.0) + (float) $perLevel * $level;
+            }
+        }
+        return $sum;
+    }
+
     /** @return array<string, int> */
     public function levels(int $colonyId, bool $enabledOnly = true): array
     {
@@ -87,6 +119,7 @@ final class ColonyService
             (float) $this->content->balance('modifier_sum_max', 3.0),
         );
         $mods->add($this->content->speciesDef((string) $row['species_id'])['modifiers']);
+        $mods->add($this->technologyModifiers($this->technologyLevels((int) $row['empire_id'])));
         return new ColonyContext(
             $levels ?? $this->levels((int) $row['id']),
             $this->planet($row),
@@ -112,6 +145,19 @@ final class ColonyService
         $this->ledger->store((int) $row['world_id'], 'colony', $colonyId, $res['stocks'], $stocks);
         $this->db->execute('UPDATE colonies SET last_settled_at = ? WHERE id = ?', [$toMs, $colonyId]);
         return $res['stocks'];
+    }
+
+    /**
+     * Schlanke lesende Hochrechnung: Bestände und Nettoraten (Milli-Einheiten je Stunde) zu $nowMs.
+     * @return array{stocks: array<string, int>, net: array<string, int|float>}
+     */
+    public function projection(int $colonyId, int $nowMs): array
+    {
+        $row = $this->row($colonyId);
+        $ctx = $this->context($row);
+        $from = (int) $row['last_settled_at'];
+        $stocks = $this->settlement->advance($ctx, $this->ledger->stocks('colony', $colonyId), $from, max($from, $nowMs))['stocks'];
+        return ['stocks' => $stocks, 'net' => $this->model->rates($ctx, $stocks)['net']];
     }
 
     /**

@@ -2,6 +2,33 @@
 
 Alle nennenswerten Änderungen. Format angelehnt an „Keep a Changelog“, Versionierung nach SemVer.
 
+## [0.3.0] – 2026-12-10
+
+Phase 2, Schritt 1: Forschung und Technologiebaum.
+
+### Hinzugefügt
+- Technologiebaum in `config/technologies/`: 12 Technologien in 10 Forschungsbereichen, einmalige Freischaltungen und stufenbasierte Verbesserungen.
+- `Research\TechTree` prüft beim Laden: Zyklen, unbekannte Verweise, unmögliche Stufen, unerreichbare Technologien und Gebäude.
+- Imperiumsweite Forschung (`Research\ResearchService`):
+  - Warteschlange mit bis zu 3 Projekten.
+  - Gemeinsamer Forschungspunktevorrat aller Kolonien; jede Laborstufe im Imperium beschleunigt.
+  - Abschluss als Ereignis `research.complete` mit Abrechnung vor Aktivierung, Meldungen und Abbruch mit Erstattung an die Herkunft.
+- Technologieboni wirken auf Bergbau, Industrie, Energie, Forschung, Landwirtschaft, Energiebedarf, Lagerkapazität und Bautempo.
+- **Kernfusion** schaltet das Fusionskraftwerk frei, das bisher dauerhaft gesperrt war.
+- API: `GET /worlds/{id}/research`, `POST /research-orders` (idempotent), `DELETE /research-orders/{id}`.
+- Migration 0002: `technology_definitions`, `empire_technologies`, `research_orders`. Export und Import nehmen Forschung mit; ältere Exporte bleiben gültig.
+- Forschungsansicht als grafischer Baum:
+  - Verbindungslinien mit verlangter Stufe, Stufenbalken, Wirkung je Stufe und aktueller Bonus, Freischaltungen.
+  - Warteschlange mit Fortschritt; Kosten-Hover mit Wartezeit, Forschungspunkte aus dem Imperiumsvorrat.
+- Doku: `docs/RESEARCH.md`, Entscheidungen D-015 bis D-017.
+
+### Geändert
+- Hydroponikfarmen nutzen den neuen Modifikator `agriculture_output`. Ohne Forschung bleibt der Ertrag unverändert.
+- Die Navigation „Forschung“ ist nicht mehr als geplant markiert.
+
+### Behoben
+- Fehlende Übersetzung für den Modifikator `energy_output`. Gefunden durch den erweiterten `I18nCoverageTest`, der jetzt auch Gebäude- und Technologiemodifikatoren sowie Forschungsbereiche prüft.
+
 ## [0.2.1] – 2026-12-10
 
 ### Hinzugefügt

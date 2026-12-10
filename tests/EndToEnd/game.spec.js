@@ -72,6 +72,14 @@ test('Neues Spiel → freie Heimatweltwahl → Gründung → Gebäudebau', async
   await page.screenshot({ path: 'screenshots/06c-cost-wait.png' });
   await page.mouse.move(5, 5);
 
+  // Forschung: Technologiebaum mit Verbindungslinien; ohne Labor ist der Einstieg gesperrt
+  await page.locator('.nav-item', { hasText: 'Forschung' }).first().click();
+  await expect(page.locator('.tech-card[data-tech="basic_science"]')).toBeVisible();
+  await expect(page.locator('.tech-card[data-tech="fusion_power"]')).toContainText('Fusionskraftwerk');
+  await expect(page.locator('.tech-card[data-tech="basic_science"]')).toContainText('Forschungslabor');
+  expect(await page.locator('.tech-lines path').count()).toBeGreaterThan(5);
+  await page.screenshot({ path: 'screenshots/06d-research.png' });
+
   // Sonnensystem- und Galaxieansicht
   await page.locator('.nav-item', { hasText: 'Sonnensystem' }).first().click();
   await page.waitForTimeout(1200);

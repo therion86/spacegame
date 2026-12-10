@@ -25,7 +25,18 @@ export default {
     stealth: 'Tarnung', population_growth: 'Bevölkerungswachstum', industry_output: 'Industrieproduktion', mining_output: 'Bergbau',
     energy_demand: 'Energiebedarf', food_need: 'Nahrungsbedarf', cargo_capacity: 'Frachtraum', trade_fees: 'Handelsgebühren',
     attack_strength: 'Angriffsstärke', shield_strength: 'Schildstärke', energy_efficiency: 'Energieeffizienz', advanced_research: 'Fortgeschrittene Forschung',
-    ship_cost: 'Schiffsbaukosten',
+    ship_cost: 'Schiffsbaukosten', energy_output: 'Energieerzeugung', agriculture_output: 'Landwirtschaft', storage_capacity: 'Lagerkapazität', build_speed: 'Bautempo',
+  },
+  // Forschungsbereiche (Spezifikation Abschnitt 15)
+  researchAreas: {
+    basic_science: 'Grundlagenwissenschaften', materials_science: 'Materialwissenschaften', energy: 'Energiegewinnung', fusion: 'Kernfusion',
+    antimatter: 'Antimaterie', computing: 'Computertechnologie', artificial_intelligence: 'Künstliche Intelligenz', robotics: 'Robotik',
+    agriculture: 'Landwirtschaft', biotechnology: 'Biotechnologie', medicine: 'Medizin', terraforming: 'Terraforming',
+    space_engineering: 'Raumfahrttechnik', propulsion: 'Antriebstechnologie', shields: 'Schildtechnologie', armor: 'Panzerung',
+    energy_weapons: 'Energiewaffen', projectile_weapons: 'Projektilwaffen', missiles: 'Raketentechnologie', sensors: 'Sensorik',
+    cloaking: 'Tarntechnologie', logistics: 'Logistik', trade: 'Handel', colonization: 'Kolonisierung', station_engineering: 'Raumstationstechnik',
+    planetary_defense: 'Planetare Verteidigung', diplomacy: 'Diplomatie', xenoarchaeology: 'Xenoarchäologie', jump_gates: 'Sprungtortechnologie',
+    megastructures: 'Megastruktur-Engineering',
   },
   nav: {
     command: 'Kommando', overview: 'Übersicht', planets: 'Planeten', resources: 'Ressourcen', buildings: 'Gebäude', population: 'Bevölkerung',

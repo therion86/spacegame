@@ -28,10 +28,11 @@ final class BuildingRules
         return $out;
     }
 
-    public function durationMs(string $buildingId, int $level, int $hqLevel, int $speed): int
+    /** @param float $bonus zusätzliches Bautempo (Modifikator build_speed, z. B. aus Forschung) */
+    public function durationMs(string $buildingId, int $level, int $hqLevel, int $speed, float $bonus = 0.0): int
     {
         $def = $this->content->building($buildingId);
-        $speedup = 1.0 + (float) $this->content->balance('hq_speedup_per_level', 0.1) * max(0, $hqLevel - 1);
+        $speedup = 1.0 + (float) $this->content->balance('hq_speedup_per_level', 0.1) * max(0, $hqLevel - 1) + $bonus;
         $seconds = (float) $def['time'] * (float) $def['time_factor'] ** max(0, $level - 1) / $speedup / max(1, $speed);
         return max(1000, (int) round($seconds * 1000));
     }
@@ -70,7 +71,8 @@ final class BuildingRules
         }
         foreach ($def['requires']['technologies'] ?? [] as $tech) {
             if (!in_array($tech, $technologies, true)) {
-                $missing[] = ['code' => 'REQUIRES_TECHNOLOGY', 'message' => sprintf('Technologie „%s“ erforderlich (Forschung: Phase 2)', $tech)];
+                $name = $this->content->hasTechnology($tech) ? (string) $this->content->technology($tech)['name'] : $tech;
+                $missing[] = ['code' => 'REQUIRES_TECHNOLOGY', 'message' => sprintf('Forschung „%s“ erforderlich', $name)];
             }
         }
         foreach ($def['requires']['planet']['min_deposit'] ?? [] as $res => $min) {

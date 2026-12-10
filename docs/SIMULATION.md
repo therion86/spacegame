@@ -38,7 +38,9 @@ Tabelle `scheduled_events`: `world_id`, `event_type`, `entity_type/id`, `run_at`
 - bei Fehlern: `attempts + 1`, Fehlertext; nach 3 Versuchen `failed` – das Ereignis blockiert die Welt nicht dauerhaft;
 - liefert `processed`, `failed`, `remaining` (Paketgröße `event_batch_size` = 200).
 
-Registrierte Typen (Phase 1): `building.complete` → `BuildQueueService::handle` (abrechnen bis `run_at` mit alten Stufen, dann Stufe erhöhen, Entwicklungsstufe, Meldung).
+Registrierte Typen:
+- `building.complete` → `BuildQueueService::handle`: abrechnen bis `run_at` mit alten Stufen, dann Stufe erhöhen, Entwicklungsstufe, Meldung.
+- `research.complete` → `ResearchService::handle`: **alle** Kolonien des Imperiums bis `run_at` mit den alten Boni abrechnen, dann Technologiestufe setzen, Meldung (0.3.0).
 
 ## Worker (`bin/worker.php`)
 

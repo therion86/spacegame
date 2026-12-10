@@ -219,7 +219,7 @@ final class ProductionModel
                 continue;
             }
             $lvl = $classLevels[$class] ?? 0;
-            $caps[$id] = Units::toMilli((float) ($base[$class] ?? 0) * $factor ** $lvl);
+            $caps[$id] = Units::toMilli((float) ($base[$class] ?? 0) * $factor ** $lvl * $ctx->modifiers->factor('storage_capacity'));
         }
         return $caps;
     }

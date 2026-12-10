@@ -17,7 +17,7 @@ declare(strict_types=1);
  * modifier: Speziesmodifikator, der auf produces wirkt.
  * planet_factor: deposit:<res> | solar | geothermal | atmosphere – Multiplikator aus Planet-DNA.
  * fields: belegte Gebäudefläche je Stufe.
- * requires.technologies: Forschung ist Phase 2 – solche Gebäude sind bis dahin gesperrt.
+ * requires.technologies: Technologien aus config/technologies, die das Imperium erforscht haben muss.
  */
 return [
     'version' => 1,
@@ -127,7 +127,7 @@ return [
             'description' => 'Erzeugt Nahrung in geschlossenen Nährlösungskreisläufen.',
             'cost' => ['metal' => 90, 'crystals' => 50], 'cost_factor' => 1.5,
             'time' => 60, 'time_factor' => 1.45,
-            'consumes' => ['water' => 10], 'produces' => ['food' => 25], 'energy' => -6,
+            'consumes' => ['water' => 10], 'produces' => ['food' => 25], 'energy' => -6, 'modifier' => 'agriculture_output',
             'fields' => 1, 'max_level' => 40,
             'requires' => ['buildings' => ['water_extractor' => 1], 'technologies' => []],
             'asset' => 'farm',
@@ -154,7 +154,7 @@ return [
         ],
         'research_lab' => [
             'name' => 'Forschungslabor', 'category' => 'research',
-            'description' => 'Erzeugt Forschungspunkte. Forschungsprojekte folgen in Phase 2.',
+            'description' => 'Erzeugt Forschungspunkte für den Technologiebaum. Jede Laborstufe im Imperium beschleunigt alle Forschungsprojekte.',
             'cost' => ['metal' => 200, 'crystals' => 400], 'cost_factor' => 1.6,
             'time' => 180, 'time_factor' => 1.5,
             'produces' => ['research_points' => 8], 'energy' => -12, 'modifier' => 'research_output',
