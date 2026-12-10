@@ -151,6 +151,13 @@ final class ResearchService implements EventHandler
                 $unlocks[$tech][] = ['type' => 'building', 'id' => $bid, 'name' => $b['name']];
             }
         }
+        // Schiffe erscheinen bei der verlangten Technologie in der spätesten Spalte des Baums
+        foreach ($this->content->ships() as $sid => $s) {
+            $tech = $this->unlockingTechnology($s);
+            if ($tech !== null) {
+                $unlocks[$tech][] = ['type' => 'ship', 'id' => $sid, 'name' => $s['name']];
+            }
+        }
         $techs = [];
         foreach ($this->content->technologies() as $id => $def) {
             $next = ($planned[$id] ?? 0) + 1;
@@ -383,12 +390,36 @@ final class ResearchService implements EventHandler
         return ['technology_id' => $order['technology_id'], 'level' => (int) $order['target_level']];
     }
 
+    /**
+     * Technologie, mit der ein Schiffstyp freigeschaltet wird: die verlangte Technologie in der spätesten
+     * Spalte des Baums (bei Gleichstand die zuerst genannte).
+     * @param array<string, mixed> $ship
+     */
+    private function unlockingTechnology(array $ship): ?string
+    {
+        $best = null;
+        $bestTier = -1;
+        foreach (array_keys((array) ($ship['requires']['technologies'] ?? [])) as $tech) {
+            $tier = (int) $this->content->technology((string) $tech)['tier'];
+            if ($tier > $bestTier) {
+                $best = (string) $tech;
+                $bestTier = $tier;
+            }
+        }
+        return $best;
+    }
+
     private function unlockText(string $techId): string
     {
         $names = [];
         foreach ($this->content->buildings() as $b) {
             if (in_array($techId, (array) ($b['requires']['technologies'] ?? []), true)) {
                 $names[] = $b['name'];
+            }
+        }
+        foreach ($this->content->ships() as $s) {
+            if ($this->unlockingTechnology($s) === $techId) {
+                $names[] = $s['name'];
             }
         }
         return $names !== [] ? 'Freigeschaltet: ' . implode(', ', $names) . '.' : 'Die Boni gelten ab sofort in allen Kolonien.';

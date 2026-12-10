@@ -7,6 +7,7 @@ namespace Aeternis\Application;
 use Aeternis\Buildings\BuildingRules;
 use Aeternis\Buildings\BuildQueueService;
 use Aeternis\Research\ResearchService;
+use Aeternis\Ships\ShipyardService;
 use Aeternis\Domain\Colony\ColonyOwnershipService;
 use Aeternis\Domain\Colony\ColonyService;
 use Aeternis\Domain\Colony\Development;
@@ -30,7 +31,7 @@ use Aeternis\Universe\UniverseGenerator;
  */
 final class App
 {
-    public const VERSION = '0.3.1';
+    public const VERSION = '0.4.0';
 
     public readonly string $root;
     public readonly Database $db;
@@ -48,6 +49,7 @@ final class App
     public readonly Notifier $notifier;
     public readonly BuildQueueService $buildQueue;
     public readonly ResearchService $research;
+    public readonly ShipyardService $shipyard;
     public readonly HomeworldGuard $homeworldGuard;
     public readonly ColonyOwnershipService $ownership;
     public readonly WorldService $worlds;
@@ -80,6 +82,8 @@ final class App
         $this->processor->register(BuildQueueService::EVENT, $this->buildQueue);
         $this->research = new ResearchService($this->db, $this->content, $this->colonies, $this->ledger, $this->events, $this->notifier);
         $this->processor->register(ResearchService::EVENT, $this->research);
+        $this->shipyard = new ShipyardService($this->db, $this->content, $this->colonies, $this->ledger, $this->events, $this->notifier);
+        $this->processor->register(ShipyardService::EVENT, $this->shipyard);
         $this->homeworldGuard = new HomeworldGuard($this->content);
         $this->ownership = new ColonyOwnershipService($this->db, $this->homeworldGuard);
         $this->worlds = new WorldService($this->db, $this->content, $this->universe, $this->ledger, $this->clock, $this->notifier, self::flag($env['DEV_MODE'] ?? false));
@@ -124,6 +128,7 @@ final class App
                 'species_definitions' => [$this->content->species(), $this->content->versions()['species']],
                 'station_module_definitions' => [$this->content->stationModules(), $this->content->versions()['station_modules']],
                 'technology_definitions' => [$this->content->technologies(), $this->content->versions()['technologies']],
+                'ship_definitions' => [$this->content->ships(), $this->content->versions()['ships']],
             ];
             foreach ($sets as $table => [$items, $version]) {
                 foreach ($items as $id => $def) {

@@ -52,3 +52,12 @@ Technologien liefern Zuschläge je Stufe auf dieselben Schlüssel wie Spezies (`
 
 ## D-017 Tech-Spalten (`tier`) in der Konfiguration
 Die Spalte im Baum ist ein Konfigurationsfeld und wird nicht berechnet. Die Prüfung verlangt, dass sie größer ist als die Spalte jeder Voraussetzung. **Warum:** Der Baum bleibt stabil, wenn neue Technologien dazukommen, und die Regel schließt Zyklen zusätzlich aus.
+
+## D-018 Hangar gehört der Kolonie
+Gebaute Schiffe liegen bis zur Flottenbildung im Hangar der bauenden Kolonie (`ship_inventories`), nicht beim Imperium. **Warum:** Schiffe haben einen Ort; Flotten (nächster Schritt) starten von dort. Bei Aufgabe oder Zerstörung der Kolonie gehen Hangar und Aufträge verloren, bei einem Besitzwechsel gehen sie mit über. Am Heimatplanetenschutz ändert das nichts, alle Besitzpfade laufen weiter über `ColonyOwnershipService`.
+
+## D-019 Schiffe einzeln fertig, Folgeereignisse in derselben Runde
+Ein Werftauftrag plant immer nur das Ereignis des nächsten Schiffs; der Handler plant das folgende. `EventProcessor::processDue` holt dafür jeweils das nächste fällige Ereignis neu statt einer vorab geladenen Liste. **Warum:** Eine Liste je Aufruf hätte neu geplante, bereits fällige Ereignisse erst im nächsten Aufruf und unter Umständen nach späteren Ereignissen verarbeitet – die Zeitreihenfolge wäre verletzt. Ein Ereignis je Schiff im Voraus wäre bei 50 Schiffen je Auftrag unnötig viel. Fehlgeschlagene Ereignisse werden pro Aufruf weiterhin nur einmal versucht.
+
+## D-020 Unterhalt und Treibstoff erst mit Flotten
+Die Schiffstypen tragen Treibstoffverbrauch und Besatzung als Kennwerte, abgerechnet wird aber noch nichts, und die Oberfläche zeigt keinen Unterhalt an. **Warum:** Projektregel 1 (keine Platzhalterwerte). Verbrauch entsteht erst bei Flügen (Flottenmissionen) bzw. mit dem Bevölkerungssystem (Phase 4).

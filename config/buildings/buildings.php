@@ -162,6 +162,15 @@ return [
             'requires' => ['buildings' => ['colony_hq' => 2], 'technologies' => []],
             'asset' => 'lab',
         ],
+        'shipyard' => [
+            'name' => 'Orbitalwerft', 'category' => 'shipbuilding',
+            'description' => 'Montagedock im Orbit. Baut Raumschiffe; jede Stufe beschleunigt den Schiffbau und erlaubt größere Schiffe.',
+            'cost' => ['metal' => 500, 'crystals' => 300], 'cost_factor' => 1.75,
+            'time' => 360, 'time_factor' => 1.55,
+            'energy' => -15, 'fields' => 1, 'max_level' => 15,
+            'requires' => ['buildings' => ['colony_hq' => 3], 'technologies' => ['space_engineering']],
+            'asset' => 'shipyard',
+        ],
         'warehouse' => [
             'name' => 'Lagerhaus', 'category' => 'logistics',
             'description' => 'Erhöht die Lagergrenze für Feststoffe (Metall, Kristalle, Nahrung, verarbeitete Güter).',

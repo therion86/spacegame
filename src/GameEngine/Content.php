@@ -18,6 +18,8 @@ final class Content
     private array $species;
     /** @var array<string, array<string, mixed>> */
     private array $technologies;
+    /** @var array<string, array<string, mixed>> */
+    private array $ships;
     /** @var array<string, mixed> */
     private array $balance;
     /** @var array<string, mixed> */
@@ -42,6 +44,8 @@ final class Content
         $s = $load('species/species.php');
         $m = $load('station_modules/station_modules.php');
         $t = $load('technologies/technologies.php');
+        $sh = $load('ships/ships.php');
+        $this->ships = $sh['ships'];
         $this->technologies = $t['technologies'];
         $this->resources = $r['resources'];
         $this->buildings = $b['buildings'];
@@ -55,6 +59,7 @@ final class Content
             'species' => (int) $s['version'],
             'station_modules' => (int) $m['version'],
             'technologies' => (int) $t['version'],
+            'ships' => (int) $sh['version'],
             'balance' => (int) $this->balance['version'],
             'universe' => (int) $this->universe['generator_version'],
         ];
@@ -110,6 +115,23 @@ final class Content
     public function hasTechnology(string $id): bool
     {
         return isset($this->technologies[$id]);
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    public function ships(): array
+    {
+        return $this->ships;
+    }
+
+    /** @return array<string, mixed> */
+    public function ship(string $id): array
+    {
+        return $this->ships[$id] ?? throw new \OutOfBoundsException("Unbekannter Schiffstyp: $id");
+    }
+
+    public function hasShip(string $id): bool
+    {
+        return isset($this->ships[$id]);
     }
 
     /** @return array<string, array<string, mixed>> */
@@ -171,6 +193,7 @@ final class Content
         }
         // Technologiebaum: DAG, Verweise, Erreichbarkeit (auch über Gebäude)
         \Aeternis\Research\TechTree::validate($this->technologies, $this->buildings, $this->resources);
+        \Aeternis\Ships\ShipCatalog::validate($this->ships, $this->technologies, $this->buildings, $this->resources);
     }
 
     /** @param array<string, int> $state 1 = in Bearbeitung, 2 = fertig */

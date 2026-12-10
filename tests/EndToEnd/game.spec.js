@@ -79,6 +79,16 @@ test('Neues Spiel → freie Heimatweltwahl → Gründung → Gebäudebau', async
   await expect(page.locator('.tech-card[data-tech="basic_science"]')).toContainText('Forschungslabor');
   expect(await page.locator('.tech-lines path').count()).toBeGreaterThan(5);
   await page.screenshot({ path: 'screenshots/06d-research.png' });
+  await expect(page.locator('.tech-card[data-tech="space_engineering"]')).toContainText('Orbitalwerft');
+
+  // Orbitalwerft: ohne Raumfahrttechnik gesperrt, Schiffstypen mit Silhouette und Voraussetzungen sichtbar
+  await page.locator('.nav-item', { hasText: 'Schiffswerft' }).first().click();
+  await expect(page.locator('.shipyard-view .h1')).toHaveText('Orbitalwerft');
+  await expect(page.locator('.ship-card[data-ship="probe"]')).toContainText('Erkundungssonde');
+  await expect(page.locator('.ship-card[data-ship="colony_ship"]')).toContainText('Kolonisierung');
+  expect(await page.locator('.ship-card .art svg').count()).toBe(5);
+  await expect(page.locator('.shipyard-view')).toContainText('noch keine Orbitalwerft');
+  await page.screenshot({ path: 'screenshots/06e-shipyard.png' });
 
   // Sonnensystem- und Galaxieansicht
   await page.locator('.nav-item', { hasText: 'Sonnensystem' }).first().click();

@@ -6,7 +6,7 @@ JSON über HTTP. Implementiert in `src/Http/Kernel.php`.
 
 - **Sitzung:** Cookie-basierte PHP-Session. Im Singleplayer-Modus (`AETERNIS_SINGLEPLAYER_AUTOLOGIN=true`, Standard) wird automatisch der lokale Benutzer „kommandant“ verwendet.
 - **CSRF:** Alle `POST`/`DELETE`-Aufrufe benötigen den Kopf `X-CSRF-Token` mit dem Wert aus `GET /session`.
-- **Idempotenz:** `POST /worlds`, `POST /worlds/{id}/found`, `POST /build-orders` und `POST /research-orders` akzeptieren `Idempotency-Key`; eine Wiederholung liefert die gespeicherte Antwort statt einer zweiten Ausführung.
+- **Idempotenz:** `POST /worlds`, `POST /worlds/{id}/found`, `POST /build-orders`, `POST /research-orders` und `POST /ship-orders` akzeptieren `Idempotency-Key`; eine Wiederholung liefert die gespeicherte Antwort statt einer zweiten Ausführung.
 - **Ratenbegrenzung:** Token-Bucket je Sitzung (lesend 240/40 s⁻¹, schreibend 40/4 s⁻¹) → `429 RATE_LIMITED`.
 - **Nachholen:** Vor welt- oder koloniebezogenen Abfragen verarbeitet der Server bis zu 200 überfällige Ereignisse der Welt. Antworten enthalten dann `simulation: {catching_up, processed, remaining}`.
 - **Fehlerformat:** `{"error": {"code": "...", "message": "...", "details": {...}}}`
@@ -67,6 +67,9 @@ JSON über HTTP. Implementiert in `src/Http/Kernel.php`.
 | GET | `/worlds/{id}/research` | Technologiebaum (Stufe, Kosten, Dauer, Voraussetzungen, `unmet`, Wirkung, Freischaltungen), Warteschlange, imperiumsweiter Forschungspunktevorrat mit Rate, Laborstufen, aktive Boni |
 | POST | `/research-orders` | `colony_id` (zahlt das Material), `technology_id` → 201 Auftrag. Fehler: `REQUIREMENTS_NOT_MET`, `INSUFFICIENT_RESOURCES` (`missing`), `QUEUE_FULL`, `MAX_LEVEL` |
 | DELETE | `/research-orders/{id}` | Letztes Projekt abbrechen; Erstattung an die zahlenden Kolonien |
+| GET | `/colonies/{id}/shipyard` | Orbitalwerft: Stufe, Schiffstypen (Kosten und Bauzeit je Schiff, Kennwerte, `unmet`), Warteschlange, Hangar, Modifikatoren (siehe `SHIPS.md`) |
+| POST | `/ship-orders` | `colony_id`, `ship_id`, `quantity` (Ganzzahl 1–50) → 201 Auftrag. Fehler: `NO_SHIPYARD`, `REQUIREMENTS_NOT_MET`, `INVALID_QUANTITY`, `UNKNOWN_SHIP`, `QUEUE_FULL`, `INSUFFICIENT_RESOURCES` |
+| DELETE | `/ship-orders/{id}` | Letzten Werftauftrag stornieren: fertige Schiffe bleiben, begonnenes 75 %, übrige 100 % Erstattung |
 | POST | `/colonies/{id}/abandon` | Kolonie aufgeben – für Heimatplaneten immer `403 HOMEWORLD_PROTECTED` |
 
 ### Meldungen

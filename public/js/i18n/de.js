@@ -17,7 +17,7 @@ export default {
   difficulty: { easy: 'Leicht', normal: 'Normal', hard: 'Schwer', brutal: 'Brutal' },
   categories: {
     all: 'Alle', extraction: 'Rohstoffgewinnung', energy: 'Energie', industry: 'Industrie', population: 'Bevölkerung',
-    research: 'Forschung', logistics: 'Logistik', development: 'Planetare Entwicklung', military: 'Militär', colony: 'Kolonie', construction: 'Bau', system: 'System',
+    research: 'Forschung', logistics: 'Logistik', development: 'Planetare Entwicklung', shipbuilding: 'Schiffbau', military: 'Militär', colony: 'Kolonie', construction: 'Bau', system: 'System',
   },
   modifiers: {
     research_output: 'Forschung', trade_net: 'Netto-Handelsertrag', colonization_speed: 'Kolonisierungstempo', weapon_strength: 'Waffenstärke',
@@ -25,7 +25,14 @@ export default {
     stealth: 'Tarnung', population_growth: 'Bevölkerungswachstum', industry_output: 'Industrieproduktion', mining_output: 'Bergbau',
     energy_demand: 'Energiebedarf', food_need: 'Nahrungsbedarf', cargo_capacity: 'Frachtraum', trade_fees: 'Handelsgebühren',
     attack_strength: 'Angriffsstärke', shield_strength: 'Schildstärke', energy_efficiency: 'Energieeffizienz', advanced_research: 'Fortgeschrittene Forschung',
-    ship_cost: 'Schiffsbaukosten', energy_output: 'Energieerzeugung', agriculture_output: 'Landwirtschaft', storage_capacity: 'Lagerkapazität', build_speed: 'Bautempo',
+    ship_cost: 'Schiffsbaukosten', energy_output: 'Energieerzeugung', agriculture_output: 'Landwirtschaft', storage_capacity: 'Lagerkapazität', build_speed: 'Bautempo', ship_build_speed: 'Schiffbautempo',
+  },
+  shipClasses: { civil: 'Zivil', military: 'Militär' },
+  shipRoles: { probe: 'Sonde', scout: 'Aufklärung', transport: 'Transport', colony: 'Kolonisierung', construction: 'Konstruktion' },
+  weaponTypes: { laser: 'Laser' },
+  shipStats: {
+    hull: 'Rumpf', armor: 'Panzerung', shield: 'Schild', weapon: 'Waffenstärke', speed: 'Geschwindigkeit', range: 'Reichweite',
+    sensor: 'Sensoren', stealth: 'Tarnung', fuel: 'Treibstoff', cargo: 'Frachtraum', crew: 'Besatzung', evasion: 'Ausweichen', accuracy: 'Zielgenauigkeit',
   },
   // Forschungsbereiche (Spezifikation Abschnitt 15)
   researchAreas: {

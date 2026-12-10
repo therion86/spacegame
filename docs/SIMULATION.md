@@ -33,7 +33,7 @@ Tabelle `scheduled_events`: `world_id`, `event_type`, `entity_type/id`, `run_at`
 
 `EventProcessor::processDue(world, limit)`:
 
-- wählt fällige Ereignisse (`run_at <= jetzt + time_offset_ms` der Welt), sortiert nach `run_at, priority, id`;
+- holt jeweils das **nächste** fällige Ereignis (`run_at <= jetzt + time_offset_ms` der Welt, Reihenfolge `run_at, priority, id`) – auch solche, die ein Handler gerade erst geplant hat (z. B. das nächste Schiff eines Werftauftrags). So bleibt die Zeitreihenfolge auch beim Offline-Aufholen streng (seit 0.4.0, D-019). Ein in diesem Aufruf fehlgeschlagenes Ereignis wird im selben Aufruf nicht erneut versucht;
 - verarbeitet **jedes Ereignis in einer eigenen `BEGIN IMMEDIATE`-Transaktion**: Handler ausführen, `processed_events` einfügen (Primärschlüssel = Ereignis-ID → keine Doppelverarbeitung), Status `done`, `simulation_state` aktualisieren;
 - bei Fehlern: `attempts + 1`, Fehlertext; nach 3 Versuchen `failed` – das Ereignis blockiert die Welt nicht dauerhaft;
 - liefert `processed`, `failed`, `remaining` (Paketgröße `event_batch_size` = 200).
@@ -41,6 +41,7 @@ Tabelle `scheduled_events`: `world_id`, `event_type`, `entity_type/id`, `run_at`
 Registrierte Typen:
 - `building.complete` → `BuildQueueService::handle`: abrechnen bis `run_at` mit alten Stufen, dann Stufe erhöhen, Entwicklungsstufe, Meldung.
 - `research.complete` → `ResearchService::handle`: **alle** Kolonien des Imperiums bis `run_at` mit den alten Boni abrechnen, dann Technologiestufe setzen, Meldung (0.3.0).
+- `ship.complete` → `ShipyardService::handle`: alle bis `run_at` fälligen Schiffe eines Werftauftrags in den Hangar, nächstes Schiff planen; nach dem letzten Meldung (0.4.0, siehe `SHIPS.md`).
 
 ## Worker (`bin/worker.php`)
 

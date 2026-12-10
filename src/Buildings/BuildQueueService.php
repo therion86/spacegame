@@ -138,6 +138,9 @@ final class BuildQueueService implements EventHandler
         if ($id === 'colony_hq') {
             $out['build_speed'] = (float) $this->content->balance('hq_speedup_per_level');
         }
+        if ($id === \Aeternis\Ships\ShipCatalog::SHIPYARD && $level > 1) {
+            $out['ship_build_speed'] = (float) ((array) $this->content->balance('shipyard'))['speedup_per_level'];
+        }
         return $out;
     }
 

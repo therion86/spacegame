@@ -172,6 +172,63 @@ final class ApiTest extends GameTestCase
         self::assertGreaterThan(0, $cd['refund']['research_points']);
     }
 
+    public function testShipyardEndpoints(): void
+    {
+        $this->boot();
+        [, $d] = $this->call('POST', '/api/v1/worlds', ['name' => 'Werft', 'empire_name' => 'Werftreich', 'species_id' => 'terran', 'seed' => 'yard', 'speed' => 1]);
+        $wid = $d['world']['id'];
+        [, $fd] = $this->call('POST', "/api/v1/worlds/$wid/found", ['coord' => $this->findHomeworldCoord((int) $d['world']['seed']), 'colony_name' => 'Dock']);
+        $cid = $fd['colony_id'];
+
+        [$s, $yd] = $this->call('GET', "/api/v1/colonies/$cid/shipyard");
+        self::assertSame(200, $s);
+        self::assertSame(0, $yd['shipyard_level']);
+        self::assertNotEmpty($yd['ships']);
+        self::assertFalse($yd['ships'][0]['available']);
+
+        [$s, $err] = $this->call('POST', '/api/v1/ship-orders', ['colony_id' => $cid, 'ship_id' => 'probe', 'quantity' => 1]);
+        self::assertSame(422, $s);
+        self::assertSame('NO_SHIPYARD', $err['error']['code']);
+
+        $this->app->db->execute("INSERT INTO building_instances (colony_id, building_id, level, enabled) VALUES (?, 'shipyard', 1, 1)", [$cid]);
+        $empireId = (int) $this->app->db->fetchValue('SELECT empire_id FROM colonies WHERE id = ?', [$cid]);
+        $this->app->db->execute("INSERT INTO empire_technologies (empire_id, technology_id, level, researched_at) VALUES (?, 'space_engineering', 1, 0)", [$empireId]);
+        $this->app->ledger->credit($wid, 'colony', $cid, ['metal' => 10_000_000, 'crystals' => 10_000_000, 'deuterium' => 10_000_000], 'test', null, null, $this->clock->realNowMs());
+
+        [$s] = $this->call('POST', '/api/v1/ship-orders', ['colony_id' => $cid, 'ship_id' => 'probe', 'quantity' => 2], [], false);
+        self::assertSame(403, $s, 'CSRF ist Pflicht');
+        [$s, $err] = $this->call('POST', '/api/v1/ship-orders', ['colony_id' => $cid, 'ship_id' => 'probe', 'quantity' => '2']);
+        self::assertSame(422, $s);
+        self::assertSame('INVALID_QUANTITY', $err['error']['code']);
+        [$s, $od] = $this->call('POST', '/api/v1/ship-orders', ['colony_id' => $cid, 'ship_id' => 'probe', 'quantity' => 2]);
+        self::assertSame(201, $s, json_encode($od));
+        self::assertSame(2, $od['order']['quantity']);
+        [, $yd] = $this->call('GET', "/api/v1/colonies/$cid/shipyard");
+        self::assertCount(1, $yd['queue']);
+        self::assertSame(2, array_column($yd['ships'], null, 'id')['probe']['queued']);
+
+        // Meta kennt die Schiffstypen, die Forschung nennt die Freischaltungen
+        [, $meta] = $this->call('GET', '/api/v1/meta');
+        self::assertSame('Erkundungssonde', $meta['ships']['probe']['name']);
+
+        // Fremder Benutzer sieht weder Werft noch Auftrag
+        $other = $this->app->users->register('werftfremd', 'sehr-geheimes-passwort');
+        $this->session->set('user_id', (int) $other['id']);
+        [$s] = $this->call('GET', "/api/v1/colonies/$cid/shipyard");
+        self::assertSame(404, $s);
+        [$s] = $this->call('DELETE', '/api/v1/ship-orders/' . $od['order']['id']);
+        self::assertSame(404, $s);
+        [$s] = $this->call('POST', '/api/v1/ship-orders', ['colony_id' => $cid, 'ship_id' => 'probe', 'quantity' => 1]);
+        self::assertSame(404, $s);
+        $this->session->set('user_id', $this->userId());
+
+        [$s, $cd] = $this->call('DELETE', '/api/v1/ship-orders/' . $od['order']['id']);
+        self::assertSame(200, $s, json_encode($cd));
+        self::assertSame(2, $cd['cancelled']);
+        // Das erste Schiff läuft womöglich schon (Echtzeit): dann 75 % für dieses, 100 % für das zweite
+        self::assertEquals($cd['in_progress'] ? 240 + 180 : 480, $cd['refund']['crystals']);
+    }
+
     public function testSectorSuitabilityMatchesSystemEligibility(): void
     {
         $this->boot();

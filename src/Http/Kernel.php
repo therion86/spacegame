@@ -368,6 +368,39 @@ final class Kernel
             return Response::json($this->app->research->cancel((int) $empire['id'], $req->intParam('id'), $this->app->clock->worldNowMs($world)));
         });
 
+        // ---------------- Orbitalwerft (je Kolonie)
+        $r->add('GET', "$api/colonies/{id}/shipyard", function (Request $req) {
+            $row = $this->ownColony($req->intParam('id'));
+            $sim = $this->catchUp((int) $row['world_id']);
+            $world = $this->app->worlds->requireWorld((int) $row['world_id'], $this->userId());
+            return Response::json($this->app->shipyard->overview((int) $row['id']) + [
+                'time' => $this->timeInfo($world),
+                'simulation' => $sim,
+            ]);
+        });
+        $r->add('POST', "$api/ship-orders", fn (Request $req) => $this->idempotent($req, 'ship-orders.create', function () use ($req) {
+            $in = $req->json();
+            $row = $this->ownColony((int) ($in['colony_id'] ?? 0));
+            $this->catchUp((int) $row['world_id']);
+            $world = $this->app->worlds->requireWorld((int) $row['world_id'], $this->userId());
+            $qty = $in['quantity'] ?? 1;
+            if (!is_int($qty)) {
+                throw new GameException('INVALID_QUANTITY', 'Anzahl muss eine ganze Zahl sein.', 422);
+            }
+            $order = $this->app->shipyard->enqueue((int) $row['id'], (string) ($in['ship_id'] ?? ''), $qty, $this->app->clock->worldNowMs($world));
+            return Response::json(['order' => $order, 'time' => $this->timeInfo($world)], 201);
+        }));
+        $r->add('DELETE', "$api/ship-orders/{id}", function (Request $req) {
+            $order = $this->app->db->fetchOne('SELECT colony_id FROM ship_build_orders WHERE id = ?', [$req->intParam('id')]);
+            if ($order === null) {
+                throw new GameException('NOT_FOUND', 'Werftauftrag nicht gefunden.', 404);
+            }
+            $row = $this->ownColony((int) $order['colony_id']);
+            $this->catchUp((int) $row['world_id']);
+            $world = $this->app->worlds->requireWorld((int) $row['world_id'], $this->userId());
+            return Response::json($this->app->shipyard->cancel((int) $row['id'], $req->intParam('id'), $this->app->clock->worldNowMs($world)));
+        });
+
         // ---------------- Kolonie aufgeben (prüft Heimatplanetenschutz)
         $r->add('POST', "$api/colonies/{id}/abandon", function (Request $req) {
             $row = $this->ownColony($req->intParam('id'));
@@ -466,12 +499,17 @@ final class Kernel
         foreach ($c->buildings() as $id => $b) {
             $buildings[$id] = ['id' => $id, 'name' => $b['name'], 'category' => $b['category'], 'description' => $b['description'], 'asset' => $b['asset'] ?? $id];
         }
+        $ships = [];
+        foreach ($c->ships() as $id => $s) {
+            $ships[$id] = ['id' => $id, 'name' => $s['name'], 'class' => $s['class'], 'role' => $s['role'], 'visual' => $s['visual']];
+        }
         return [
             'version' => App::VERSION,
             'content_versions' => $c->versions(),
             'resources' => $c->resources(),
             'species' => $species,
             'buildings' => $buildings,
+            'ships' => $ships,
             'speeds' => $c->balance('speeds'),
             'ai_difficulties' => WorldService::AI_DIFFICULTIES,
             'flag_symbols' => WorldService::FLAG_SYMBOLS,

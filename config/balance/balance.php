@@ -30,6 +30,12 @@ return [
         'queue_max' => 3,
         'lab_speedup' => 0.12,      // je Forschungslaborstufe im ganzen Imperium
     ],
+    // Schiffbau (Aeternis\Ships): Warteschlange je Kolonie, Schiffe werden einzeln fertig
+    'shipyard' => [
+        'queue_max' => 5,
+        'max_quantity' => 50,         // Schiffe je Auftrag
+        'speedup_per_level' => 0.15,  // je Werftstufe über 1
+    ],
     'refund_queued' => 1.0,       // noch nicht begonnene Aufträge
     'refund_in_progress' => 0.75, // bereits laufender Auftrag
 

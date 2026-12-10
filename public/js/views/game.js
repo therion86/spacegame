@@ -11,12 +11,13 @@ import { PlanetView, planetThumbnail } from '../render/planet.js';
 import { GalaxyMap, SectorMap } from '../render/maps.js';
 import { SystemView } from '../ui/systemView.js';
 import { researchView } from './research.js';
+import { shipyardView } from './shipyard.js';
 import { planetFacts, depositsBlock, habitabilityBlock } from '../ui/planetInfo.js';
 
 // Navigation gemäß Spezifikation. phase = geplante Entwicklungsphase (noch nicht implementiert).
 const NAV = [
   ['command', [['overview'], ['planets'], ['resources'], ['buildings'], ['population', 4]]],
-  ['military', [['research'], ['shipyard', 2], ['shipEditor', 5], ['fleets', 2], ['stations', 3], ['stationEditor', 3], ['defense', 5]]],
+  ['military', [['research'], ['shipyard'], ['shipEditor', 5], ['fleets', 2], ['stations', 3], ['stationEditor', 3], ['defense', 5]]],
   ['space', [['system'], ['galaxy'], ['universe']]],
   ['economy', [['trade', 4], ['tradeRoutes', 4]]],
   ['politics', [['diplomacy', 4], ['espionage', 5], ['expeditions', 6], ['megastructures', 7]]],
@@ -376,7 +377,7 @@ export class GameScreen {
     this._renderNav();
     const fn = {
       overview: () => this.vOverview(), planets: () => this.vPlanets(), resources: () => this.vResources(),
-      buildings: () => this.vBuildings(), research: () => researchView(this), system: () => this.vSystem(), galaxy: () => this.vGalaxy(),
+      buildings: () => this.vBuildings(), research: () => researchView(this), shipyard: () => shipyardView(this), system: () => this.vSystem(), galaxy: () => this.vGalaxy(),
       universe: () => this.vUniverse(), messages: () => this.vMessages(), settings: () => this.vSettings(),
     }[view];
     if (fn) fn(); else this.main.append(h('div', { class: 'planned-view' }, h('div', { class: 'h2' }, t('nav.' + view)), h('div', {}, 'Diese Ansicht ist für eine spätere Entwicklungsphase geplant.')));
@@ -529,6 +530,7 @@ export class GameScreen {
       if (b.effect.energy) eff.push(h('span', { class: b.effect.energy > 0 ? 'e-pos' : 'e-neg' }, `Energie ${b.effect.energy > 0 ? '+' : ''}${dec(b.effect.energy, 1)}`));
       for (const [cl, v] of Object.entries(b.effect.storage || {})) eff.push(h('span', { class: 'e-pos' }, `Lager (${cl === 'solid' ? 'Feststoffe' : cl === 'liquid' ? 'Flüssigkeiten' : 'Gase'}) +${num(v)}`));
       if (b.effect.build_speed) eff.push(h('span', { class: 'e-pos' }, `Bautempo +${Math.round(b.effect.build_speed * 100)} %`));
+      if (b.effect.ship_build_speed) eff.push(h('span', { class: 'e-pos' }, `Schiffbautempo +${Math.round(b.effect.ship_build_speed * 100)} %`));
       const affordable = Object.entries(b.cost).every(([res, v]) => this.stock(res) >= v);
       const blockedOther = !b.available || data.queue.length >= data.queue_max;
       const btn = h('button', { class: 'btn small primary', disabled: blockedOther || !affordable, 'data-wait-afford': !blockedOther && !affordable && wait.ms > 0, onclick: () => { btn.disabled = true; this.build(b.id); } },

@@ -108,6 +108,22 @@ return [
             'requires' => ['technologies' => ['agriculture' => 2], 'buildings' => ['hydroponic_farm' => 1]],
             'effects' => ['modifiers' => ['agriculture_output' => 0.08]],
         ],
+        'space_engineering' => [
+            'name' => 'Raumfahrttechnik', 'area' => 'space_engineering', 'tier' => 2,
+            'description' => 'Orbitale Fertigung, Lebenserhaltung und Überlichtantrieb. Schaltet die Orbitalwerft und erste Schiffe frei; jede Stufe beschleunigt den Schiffbau.',
+            'cost' => ['research_points' => 200, 'metal' => 300, 'crystals' => 200], 'cost_factor' => 1.85,
+            'time' => 600, 'time_factor' => 1.6, 'max_level' => 6,
+            'requires' => ['technologies' => ['basic_science' => 2, 'materials_science' => 1], 'buildings' => []],
+            'effects' => ['modifiers' => ['ship_build_speed' => 0.05]],
+        ],
+        'colonization' => [
+            'name' => 'Kolonisierung', 'area' => 'colonization', 'tier' => 3,
+            'description' => 'Kälteschlaf, Saatgutbanken und Fertigbausiedlungen. Schaltet das Kolonieschiff frei.',
+            'cost' => ['research_points' => 600, 'metal' => 500, 'crystals' => 400, 'food' => 300], 'cost_factor' => 1.0,
+            'time' => 1500, 'time_factor' => 1.0, 'max_level' => 1,
+            'requires' => ['technologies' => ['space_engineering' => 1, 'agriculture' => 2], 'buildings' => []],
+            'effects' => ['modifiers' => []],
+        ],
         'artificial_intelligence' => [
             'name' => 'Künstliche Intelligenz', 'area' => 'artificial_intelligence', 'tier' => 3,
             'description' => 'Lernende Systeme werten Experimente selbstständig aus. Starker Schub für die Forschung.',

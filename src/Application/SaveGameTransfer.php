@@ -7,6 +7,7 @@ namespace Aeternis\Application;
 use Aeternis\Buildings\BuildQueueService;
 use Aeternis\Domain\GameException;
 use Aeternis\Research\ResearchService;
+use Aeternis\Ships\ShipyardService;
 use Aeternis\GameEngine\Content;
 use Aeternis\Infrastructure\Database\Database;
 use Aeternis\Simulation\EventQueue;
@@ -79,6 +80,11 @@ final class SaveGameTransfer
                     'building_id' => $o['building_id'], 'target_level' => (int) $o['target_level'],
                     'start_at' => (int) $o['start_at'], 'finish_at' => (int) $o['finish_at'], 'cost' => json_decode((string) $o['cost_json'], true),
                 ], $this->db->fetchAll("SELECT * FROM build_orders WHERE colony_id = ? AND status = 'pending' ORDER BY start_at, id", [(int) $c['id']])),
+                'hangar' => array_map('intval', array_column($this->db->fetchAll('SELECT ship_id, count FROM ship_inventories WHERE colony_id = ? AND count > 0', [(int) $c['id']]), 'count', 'ship_id')),
+                'ship_orders' => array_map(static fn ($o) => [
+                    'ship_id' => $o['ship_id'], 'quantity' => (int) $o['quantity'], 'delivered' => (int) $o['delivered'],
+                    'unit_ms' => (int) $o['unit_ms'], 'start_at' => (int) $o['start_at'], 'unit_cost' => json_decode((string) $o['unit_cost_json'], true),
+                ], $this->db->fetchAll("SELECT * FROM ship_build_orders WHERE colony_id = ? AND status = 'pending' ORDER BY start_at, id", [(int) $c['id']])),
             ];
         }
         return $out;
@@ -183,6 +189,23 @@ final class SaveGameTransfer
                     ]);
                     $ev = $this->events->schedule($worldId, BuildQueueService::EVENT, 'build_order', $orderId, (int) $o['finish_at'] + $shift, ['colony_id' => $colonyId], 100, 1, $nowReal);
                     $this->db->execute('UPDATE build_orders SET event_id = ? WHERE id = ?', [$ev, $orderId]);
+                }
+                foreach ((array) ($c['hangar'] ?? []) as $ship => $count) {
+                    if ((int) $count > 0) {
+                        $this->db->insert('ship_inventories', ['colony_id' => $colonyId, 'ship_id' => (string) $ship, 'count' => (int) $count]);
+                    }
+                }
+                foreach ((array) ($c['ship_orders'] ?? []) as $o) {
+                    $start = (int) $o['start_at'] + $shift;
+                    $orderId = $this->db->insert('ship_build_orders', [
+                        'world_id' => $worldId, 'colony_id' => $colonyId, 'ship_id' => (string) $o['ship_id'],
+                        'quantity' => (int) $o['quantity'], 'delivered' => (int) $o['delivered'], 'unit_ms' => (int) $o['unit_ms'],
+                        'unit_cost_json' => json_encode($o['unit_cost'], JSON_THROW_ON_ERROR), 'status' => 'pending',
+                        'start_at' => $start, 'finish_at' => $start + (int) $o['quantity'] * (int) $o['unit_ms'], 'created_at' => $nowReal,
+                    ]);
+                    $next = $start + ((int) $o['delivered'] + 1) * (int) $o['unit_ms'];
+                    $ev = $this->events->schedule($worldId, ShipyardService::EVENT, 'ship_build_order', $orderId, $next, ['colony_id' => $colonyId], 100, 1, $nowReal);
+                    $this->db->execute('UPDATE ship_build_orders SET event_id = ? WHERE id = ?', [$ev, $orderId]);
                 }
             }
             $colonyByCoord = array_column($this->db->fetchAll('SELECT c.id, b.coord FROM colonies c JOIN celestial_bodies b ON b.id = c.body_id WHERE c.world_id = ?', [$worldId]), 'id', 'coord');
@@ -349,6 +372,24 @@ final class SaveGameTransfer
             foreach ((array) ($c['build_orders'] ?? []) as $o) {
                 if (!$this->content->hasBuilding((string) ($o['building_id'] ?? '')) || !is_int($o['start_at'] ?? null) || !is_int($o['finish_at'] ?? null) || $o['finish_at'] < $o['start_at'] || !is_array($o['cost'] ?? null)) {
                     $fail('Bauauftrag');
+                }
+            }
+            foreach ((array) ($c['hangar'] ?? []) as $ship => $count) {
+                if (!$this->content->hasShip((string) $ship) || !is_int($count) || $count < 0 || $count > 1_000_000) {
+                    $fail('Hangar');
+                }
+            }
+            $maxQty = (int) ((array) $this->content->balance('shipyard'))['max_quantity'];
+            foreach ((array) ($c['ship_orders'] ?? []) as $o) {
+                if (!is_array($o) || !$this->content->hasShip((string) ($o['ship_id'] ?? '')) || !is_int($o['quantity'] ?? null) || $o['quantity'] < 1 || $o['quantity'] > $maxQty
+                    || !is_int($o['delivered'] ?? null) || $o['delivered'] < 0 || $o['delivered'] >= $o['quantity']
+                    || !is_int($o['unit_ms'] ?? null) || $o['unit_ms'] < 1 || !is_int($o['start_at'] ?? null) || !is_array($o['unit_cost'] ?? null)) {
+                    $fail('Werftauftrag');
+                }
+                foreach ($o['unit_cost'] as $res => $amt) {
+                    if (!$this->content->hasResource((string) $res) || !is_int($amt) || $amt < 0) {
+                        $fail('Werftauftrag');
+                    }
                 }
             }
         }

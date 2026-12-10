@@ -169,6 +169,42 @@ final class SimulationTest extends GameTestCase
         self::assertNotEmpty($ev['last_error']);
     }
 
+    public function testFollowUpEventsRunInSamePassAndInTimeOrder(): void
+    {
+        $f = $this->foundedWorld();
+        $wid = (int) $f['world']['id'];
+        $log = new \ArrayObject();
+        $events = $this->app->events;
+        // Kette: jedes Glied plant das nächste 10 s später, bis drei Glieder gelaufen sind
+        $this->app->processor->register('test.chain', new class ($events, $log) implements \Aeternis\Simulation\EventHandler {
+            public function __construct(private \Aeternis\Simulation\EventQueue $q, private \ArrayObject $log) {}
+            public function handle(array $event): array
+            {
+                $this->log->append('chain@' . $event['run_at']);
+                if ((int) $event['payload']['n'] < 3) {
+                    $this->q->schedule((int) $event['world_id'], 'test.chain', 'none', 0, (int) $event['run_at'] + 10_000, ['n' => (int) $event['payload']['n'] + 1], 100, 1, (int) $event['run_at']);
+                }
+                return [];
+            }
+        });
+        $this->app->processor->register('test.mark', new class ($log) implements \Aeternis\Simulation\EventHandler {
+            public function __construct(private \ArrayObject $log) {}
+            public function handle(array $event): array
+            {
+                $this->log->append('mark@' . $event['run_at']);
+                return [];
+            }
+        });
+        $this->app->events->schedule($wid, 'test.chain', 'none', 0, self::T0 + 1_000, ['n' => 1], 100, 1, self::T0);
+        $this->app->events->schedule($wid, 'test.mark', 'none', 0, self::T0 + 15_000, [], 100, 1, self::T0);
+        $this->clock->advance(60_000);
+        $r = $this->app->processor->processDue($wid);
+        self::assertSame(4, $r['processed']);
+        self::assertSame(0, $r['remaining']);
+        $t = self::T0;
+        self::assertSame(['chain@' . ($t + 1_000), 'chain@' . ($t + 11_000), 'mark@' . ($t + 15_000), 'chain@' . ($t + 21_000)], $log->getArrayCopy());
+    }
+
     public function testWorkerLeaseIsExclusive(): void
     {
         $lease = $this->app->lease;

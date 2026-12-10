@@ -17,7 +17,7 @@ Technologien stehen in `config/technologies/technologies.php` und werden von `Co
 | `requires.buildings` | `{id: Stufe}`. Es genügt, wenn irgendeine Kolonie des Imperiums diese Stufe hat. |
 | `effects.modifiers` | Zuschlag je Stufe, additiv zu den Speziesmodifikatoren (`Species\Modifiers`, gedeckelt) |
 
-Gebäude verlangen Technologien über `requires.technologies` (Beispiel: Fusionskraftwerk → `fusion_power`). Die Forschungsansicht zeigt das als „Schaltet frei“.
+Gebäude verlangen Technologien über `requires.technologies` (Beispiel: Fusionskraftwerk → `fusion_power`). Die Forschungsansicht zeigt das als „Schaltet frei“. Schiffstypen erscheinen bei der verlangten Technologie in der spätesten Spalte (Raumfahrttechnik: Orbitalwerft und vier Schiffstypen; Kolonisierung: Kolonieschiff).
 
 ### Wirkende Modifikatoren
 
@@ -27,6 +27,7 @@ Gebäude verlangen Technologien über `requires.technologies` (Beispiel: Fusions
 | `energy_efficiency` | Energiebedarf aller Verbraucher |
 | `storage_capacity` | alle Lagergrenzen |
 | `build_speed` | Bauzeit: wird zum Beschleuniger der Kolonieverwaltung addiert |
+| `ship_build_speed` | Bauzeit der Schiffe (Raumfahrttechnik, siehe `SHIPS.md`) |
 
 ## Prüfung des Baums
 

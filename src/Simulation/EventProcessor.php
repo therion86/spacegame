@@ -50,17 +50,25 @@ final class EventProcessor
             $sql .= ' AND e.world_id = ?';
             $params[] = $worldId;
         }
-        $sql .= ' ORDER BY e.run_at, e.priority, e.id LIMIT ' . (int) $limit;
-        $ids = array_map('intval', array_column($this->db->fetchAll($sql, $params), 'id'));
-
-        foreach ($ids as $id) {
+        // Immer das jeweils nächste fällige Ereignis holen: Handler dürfen Folgeereignisse planen
+        // (z. B. das nächste Schiff eines Werftauftrags), die so in derselben Runde und in
+        // strenger Zeitreihenfolge verarbeitet werden. Fehlgeschlagene Ereignisse werden in
+        // diesem Aufruf nicht erneut versucht.
+        $skip = [];
+        for ($n = 0; $n < $limit; $n++) {
+            $q = $sql . ($skip !== [] ? ' AND e.id NOT IN (' . implode(',', $skip) . ')' : '') . ' ORDER BY e.run_at, e.priority, e.id LIMIT 1';
+            $id = $this->db->fetchValue($q, $params);
+            if ($id === null || $id === false) {
+                break;
+            }
+            $id = (int) $id;
             try {
-                $done = $this->processOne($id);
-                if ($done) {
+                if ($this->processOne($id)) {
                     $processed++;
                 }
             } catch (Throwable $e) {
                 $failed++;
+                $skip[] = $id;
                 $this->recordFailure($id, $e);
             }
         }

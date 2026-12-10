@@ -153,7 +153,13 @@ export async function researchView(screen) {
     }, 'Erforschen');
 
     const effects = Object.entries(tech.effects).map(([k, v]) => h('div', { class: 'e-pos' }, effectText(k, v, tech.level, tech.max_level)));
-    const unlocks = tech.unlocks.length ? h('div', { class: 'tc-unlock' }, h('span', { class: 'icon', html: icon('buildings') }), 'Schaltet frei: ' + tech.unlocks.map((u) => u.name).join(', ')) : null;
+    // Mehrere Schiffstypen zusammenfassen, damit die Karte nicht überläuft; vollständige Liste im Tooltip
+    const shipUnlocks = tech.unlocks.filter((u) => u.type === 'ship');
+    const unlockLabel = shipUnlocks.length > 1
+      ? [...tech.unlocks.filter((u) => u.type !== 'ship').map((u) => u.name), `${shipUnlocks.length} Schiffstypen`].join(', ')
+      : tech.unlocks.map((u) => u.name).join(', ');
+    const unlocks = tech.unlocks.length ? h('div', { class: 'tc-unlock', title: 'Schaltet frei: ' + tech.unlocks.map((u) => u.name).join(', ') },
+      h('span', { class: 'icon', html: icon(shipUnlocks.length ? 'shipyard' : 'buildings') }), 'Schaltet frei: ' + unlockLabel) : null;
     host.append(h('div', {
       class: `tech-card ${state_}`, style: { left: p.x + 'px', top: p.y + 'px', width: CARD_W + 'px', height: CARD_H + 'px' }, title: tech.description, 'data-tech': tech.id,
     },

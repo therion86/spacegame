@@ -2,6 +2,31 @@
 
 Alle nennenswerten Änderungen. Format angelehnt an „Keep a Changelog“, Versionierung nach SemVer.
 
+## [0.4.0] – 2026-12-10
+
+Phase 2, Schritt 2: Orbitalwerft und erste Schiffe.
+
+### Hinzugefügt
+- Forschung **Raumfahrttechnik** (6 Stufen, +5 % Schiffbautempo je Stufe) und **Kolonisierung**.
+- Gebäude **Orbitalwerft**: jede Stufe beschleunigt den Schiffbau um 15 % und erlaubt größere Schiffe.
+- Fünf Schiffstypen in `config/ships/`: Erkundungssonde, Leichter Frachter, Aufklärer, Konstruktionsschiff und Kolonieschiff. Jeder Typ hat Kennwerte nach Spezifikation Abschnitt 16 und wird von `Ships\ShipCatalog` geprüft.
+- Werftwarteschlange je Kolonie (`Ships\ShipyardService`):
+  - Aufträge mit 1–50 Schiffen; die Schiffe werden einzeln fertig und kommen in den Hangar der Kolonie.
+  - Stornierung: fertige Schiffe bleiben, das begonnene wird zu 75 %, die übrigen zu 100 % erstattet.
+  - Speziesmodifikator `ship_cost` wirkt auf die Kosten.
+- API: `GET /colonies/{id}/shipyard`, `POST /ship-orders` (idempotent), `DELETE /ship-orders/{id}`; `/meta` liefert die Schiffstypen.
+- Migration 0003: `ship_definitions`, `ship_inventories`, `ship_build_orders`. Export und Import nehmen Hangar und Werftaufträge mit.
+- Ansicht **Schiffswerft**:
+  - Eigene Schiffssilhouetten in der Imperiumsfarbe, Kennwerte, Anzahl mit „max“.
+  - Kosten-Hover mit Wartezeit für die gewählte Anzahl.
+  - Warteschlange mit Einzelfortschritt und Hangar.
+- Forschungskarten nennen freigeschaltete Schiffe.
+- Doku: `docs/SHIPS.md`, Entscheidungen D-018 bis D-020.
+
+### Geändert
+- `EventProcessor::processDue` holt jeweils das nächste fällige Ereignis neu. Von Handlern geplante Folgeereignisse laufen dadurch in derselben Runde und in strenger Zeitreihenfolge (D-019).
+- Die Navigation „Schiffswerft“ ist nicht mehr als geplant markiert.
+
 ## [0.3.1] – 2026-12-10
 
 Lebensräume: Die Besiedlung passt sich der Umwelt des Planeten an (nur Darstellung).

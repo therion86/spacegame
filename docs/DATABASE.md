@@ -35,6 +35,7 @@ php bin/migrate.php --status
 | Universum | `celestial_bodies` (nur entdeckte/besiedelte/veränderte Körper; Rest wird aus dem Seed erzeugt), `planet_environment_history`, `discovered_objects` |
 | Kolonien | `colonies` (`is_homeworld`, `last_settled_at`, `last_raided_at`, `development_stage`), `building_instances`, `build_orders`, `production_priorities` |
 | Forschung (0002) | `technology_definitions`, `empire_technologies` (Stufe je Imperium), `research_orders` (`debits_json`: Buchungen je Kolonie für exakte Erstattung) |
+| Schiffbau (0003) | `ship_definitions`, `ship_inventories` (Hangar je Kolonie und Typ), `ship_build_orders` (`quantity`, `delivered`, `unit_ms`, `unit_cost_json`; Prüfung `finish_at = start_at + quantity × unit_ms`) |
 | Wirtschaft | `resource_balances` (Halter: Kolonie/Station/Flotte/Imperium), `resource_transactions` (Journal) |
 | Simulation | `scheduled_events`, `processed_events`, `simulation_state`, `worker_leases` |
 | Sonstiges | `notifications`, `idempotency_keys`, `generated_assets` |

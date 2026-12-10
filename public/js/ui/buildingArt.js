@@ -102,6 +102,19 @@ const art = {
     s += `<path d="M74 84V${Math.max(26, 48 - l * 2)}" stroke="${pal.line}"/><circle cx="74" cy="${Math.max(24, 46 - l * 2)}" r="5" fill="none" stroke="${pal.glow}"/>`;
     return s + lights(5, 26, 72, 7);
   },
+  shipyard(l) {
+    // Orbitales Montagegerüst mit Schiffsrumpf; höhere Stufen: mehr Docks und Kräne
+    const docks = Math.min(3, 1 + Math.floor(l / 5));
+    let s = '';
+    for (let i = 0; i < docks; i++) {
+      const y = 30 + i * 22;
+      s += `<path d="M14 ${y}h72M14 ${y + 16}h72" stroke="${pal.dim}"/>`;
+      for (let x = 14; x <= 86; x += 12) s += `<path d="M${x} ${y}v16" stroke="${pal.dim}"/>`;
+      s += `<path d="M26 ${y + 5}h40l10 3-10 3H26z" fill="${pal.ground}" stroke="${pal.line}"/>` + lights(3, 34, y + 7, 9);
+    }
+    s += `<path d="M86 ${30 - 10}v${docks * 22 + 6}" stroke="${pal.line}"/><path d="M86 20h-18v6" fill="none" stroke="${pal.warm}"/>`;
+    return s + `<circle cx="86" cy="18" r="2" fill="${pal.warm}"/>`;
+  },
   warehouse(l) {
     const stacks = Math.min(5, 1 + Math.floor(l / 2));
     let s = `<path d="M6 84h88" stroke="${pal.dim}"/>`;
