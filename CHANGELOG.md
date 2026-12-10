@@ -2,6 +2,21 @@
 
 Alle nennenswerten Änderungen. Format angelehnt an „Keep a Changelog“, Versionierung nach SemVer.
 
+## [0.3.1] – 2026-12-10
+
+Lebensräume: Die Besiedlung passt sich der Umwelt des Planeten an (nur Darstellung).
+
+### Hinzugefügt
+- Seestädte und Landgewinnung: Auf wasserreichen Welten entstehen Städte auf Plattformen im Flachwasser, ab mittleren Stufen wächst die Bebauung vor allen Küsten ins Meer. Reine Wasserwelten sind jetzt besiedelt und leuchten nachts; auf ihnen entstehen in späten Stufen schwimmende Arkologien.
+- Kuppelstädte auf lebensfeindlichen Welten, Solarparks statt Felder auf Wüstenwelten, bebaubares Eis auf Eiswelten.
+- `habitatFor(dna)` in `render/settlements.js`; Siedlungen tragen ihre Art (Land/See).
+
+### Behoben
+- Welten ohne Meer (Ödland, Zwerg) galten im Shader fast vollständig als Hochgebirge, Städte und Lichter waren kaum sichtbar.
+
+### Geändert
+- Vorschaubild-Cache `THUMB_VERSION` 7.
+
 ## [0.3.0] – 2026-12-10
 
 Phase 2, Schritt 1: Forschung und Technologiebaum.

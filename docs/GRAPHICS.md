@@ -28,7 +28,22 @@ Alle Planeten werden zur Laufzeit aus ihrer DNA gerendert – keine Bilddateien.
 
 Der Server liefert je Kolonie `development.value`: einen stetigen Wert von 1,0 (Außenposten) bis 8,0 (Ökumenopolis), Stufe plus Fortschritt zur nächsten Schwelle (`Domain\Colony\Development`). Der Renderer bildet ihn auf `uDev = (value − 1) / 7` ab, jeder Gebäudeausbau verändert den Planeten also sichtbar ein wenig.
 
-Damit Städte nie im Meer stehen, rechnet `settlements.js` das Landrauschen des Shaders (3D-Simplex + fBm) in JavaScript exakt nach. Die Konstante `n_` wird dabei wie auf der GPU als float32 verwendet, sonst entstehen in doppelter Genauigkeit falsche Gradienten. Aus 700 deterministischen Stichproben (Seed der DNA) werden Landpunkte mit Sicherheitsabstand zur Küste gewählt. Bevorzugt sind Küstennähe und gemäßigte Breiten, Polkappen sind ausgeschlossen. Die beste Stelle wird Hauptstadt; weitere Städte folgen mit Mindestabstand und steigender Gründungsschwelle. Gasriesen, Gürtel und reine Wasserwelten haben keine Siedlungen.
+Damit Städte nie im Meer stehen, rechnet `settlements.js` das Landrauschen des Shaders (3D-Simplex + fBm) in JavaScript exakt nach. Die Konstante `n_` wird dabei wie auf der GPU als float32 verwendet, sonst entstehen in doppelter Genauigkeit falsche Gradienten. Aus 700 deterministischen Stichproben (Seed der DNA) werden Landpunkte mit Sicherheitsabstand zur Küste gewählt. Bevorzugt sind Küstennähe und gemäßigte Breiten, Polkappen sind ausgeschlossen. Die beste Stelle wird Hauptstadt; weitere Städte folgen mit Mindestabstand und steigender Gründungsschwelle. Gasriesen und Gürtel haben keine Siedlungen.
+
+### Lebensräume: Besiedlung passt sich der Umwelt an
+
+`habitatFor(dna)` leitet aus derselben Stichprobe ein Umweltprofil ab; der Shader erhält es als `uMarine`, `uDomes`, `uArid`, `uIceWorld`, die Art jeder Siedlung als `uSettleKind[i]` (0 = Land, 1 = See).
+
+| Umwelt | Erkennung | Darstellung |
+|---|---|---|
+| Wasserreich | Landanteil < 35 % → `marine` steigt bis 1 (reine Wasserwelt) | Ein Teil der Städte (bei Wasserwelten alle) entsteht als **Seestadt** im Flachwasser: Metalldecks mit Kanälen, nachts beleuchtet. Ab Wert ≈ 3,8 auf allen Welten **Landgewinnung** im Flachwasser vor besiedelten Küsten; auf Wasserwelten in späten Stufen schwimmende Arkologien auch auf offener See. Die Hauptstadt liegt immer an Land, sofern es Land gibt. |
+| Lebensfeindlich | Ödland, Zwerg, Giftwelt, Vulkanwelt, Atmosphäre < 0,1 oder Temperatur < 190 K / > 370 K | **Kuppelstädte**: einzelne Glaskuppeln mit hellem Rand statt offener Bebauung, keine Felder. |
+| Trocken | Wüste oder > 315 K bei über 70 % Land | **Solarparks** in Reihen statt Felder im Umland. |
+| Eiswelt | Typ Eis oder < 230 K | Eisflächen sind bebaubar, Städte entstehen auch in hohen Breiten. |
+
+Die Höhe für die Bebaubarkeit wird über einem Normalniveau gemessen (`max(Meeresspiegel, −0,45)`); sonst galten Welten ohne Meer (Meeresspiegel −1) fast vollständig als Gipfel und blieben dunkel.
+
+Die Bevölkerung selbst (Zahl, Wachstum, Wohnraum) folgt in Phase 4; die Optik richtet sich bis dahin nach dem Entwicklungswert. Gasriesen bleiben unbesiedelt, solange sie nicht kolonisierbar sind.
 
 ### Tag und Nacht
 
@@ -50,7 +65,7 @@ Vorbereitet, nicht umgesetzt: Tabelle `generated_assets`, Umgebungsvariablen in 
 
 ## Geprüft
 
-Playwright rendert im Container mit SwiftShader (Software-WebGL): Hauptmenü-Planet, Heimatweltvorschau, Übersicht, Sonnensystem. Die Entwicklungsstufen 1–8 (Erdähnlich, Ozean-, Wüsten-, Ödlandwelt) wurden zusätzlich mit einem eigenen Playwright-Skript gerendert und visuell geprüft. Dieses Skript ist nicht Teil der Testsuite. Screenshots in `tests/EndToEnd/screenshots/`. Mit Hardware-GPU wurde nicht getestet.
+Playwright rendert im Container mit SwiftShader (Software-WebGL): Hauptmenü-Planet, Heimatweltvorschau, Übersicht, Sonnensystem. Die Entwicklungsstufen 1–8 (Erdähnlich, Ozean-, Wüsten-, Ödlandwelt) und die Lebensräume (Landgewinnung, Inselwelt, Wasserwelt, Kuppeln, Solarparks, Eiswelt) wurden zusätzlich mit einem eigenen Playwright-Skript gerendert und visuell geprüft. Dieses Skript ist nicht Teil der Testsuite. Screenshots in `tests/EndToEnd/screenshots/`. Mit Hardware-GPU wurde nicht getestet.
 
 ## Bekannte Grenzen
 

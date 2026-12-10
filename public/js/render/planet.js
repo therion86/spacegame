@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { PLANET_VERT, PLANET_FRAG, CLOUD_FRAG, ATMO_VERT, ATMO_FRAG, RING_VERT, RING_FRAG } from './shaders.js';
 import { graphics } from '../core/settings.js';
-import { settlementsFor, devFraction, MAX_SETTLEMENTS } from './settlements.js';
+import { settlementsFor, habitatFor, devFraction, MAX_SETTLEMENTS } from './settlements.js';
 
 const col = (hex, fallback = '#888888') => new THREE.Color(hex || fallback);
 /** Sonnenrichtung relativ zur Kamera (Licht kommt von links vorne). */
@@ -60,6 +60,11 @@ export function buildPlanetGroup(dna, opts = {}) {
     uSettle: { value: settleUniform(dna) },
     uDev: { value: devFraction(opts.development) },
     uInhabited: { value: (opts.development ?? 0) >= 1 ? 1 : 0 },
+    uSettleKind: { value: Array.from({ length: MAX_SETTLEMENTS }, (_, i) => settlementsFor(dna)[i]?.[4] ?? 0) },
+    uMarine: { value: habitatFor(dna).marine },
+    uDomes: { value: habitatFor(dna).domes },
+    uArid: { value: habitatFor(dna).arid },
+    uIceWorld: { value: habitatFor(dna).iceWorld },
     uTemp: { value: dna.temperature ?? 280 },
     uTime: { value: 0 },
     uSun: { value: SUN_DIR.clone() },
@@ -387,7 +392,7 @@ let thumbRenderer = null;
 let thumbScene = null;
 let thumbCamera = null;
 const memCache = new Map();
-const THUMB_VERSION = 6;
+const THUMB_VERSION = 7;
 
 function thumbKey(dna, dev, size) {
   return `aet.thumb.${THUMB_VERSION}.${dna.seed}.${dna.type}.${dev}.${size}`;

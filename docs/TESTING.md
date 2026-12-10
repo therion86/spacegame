@@ -36,7 +36,7 @@ docker run --rm --network aeternis_internal -e AETERNIS_URL=http://web \
 
 Der Test legt einen echten Spielstand an (Menü → Neues Spiel → Startplatzvorschlag → Gründung → Gebäudeausbau → Sonnensystem → Galaxie → Neuladen), prüft, dass **keine** Konsolen- oder Seitenfehler auftreten, und speichert Screenshots. Ein zweiter Test prüft CSRF-Pflicht und den Heimatplanetenschutz über HTTP. E2E-Läufe hinterlassen Spielstände im Docker-Volume.
 
-## Letzter Lauf (2026-12-10, Version 0.3.0)
+## Letzter Lauf (2026-12-10, Version 0.3.1)
 
 | Suite | Ergebnis |
 |---|---|
@@ -44,10 +44,10 @@ Der Test legt einen echten Spielstand an (Menü → Neues Spiel → Startplatzvo
 | PHPStan Level 6 (`src`, `bin`, `public/index.php`) | **0 Fehler** |
 | `php -l` aller PHP-Dateien | keine Syntaxfehler |
 | `node --check` aller Frontend-Module | keine Syntaxfehler |
-| JS-Unit (`node:test`) | **12 Tests bestanden** (inkl. `settlements.test.mjs`) |
+| JS-Unit (`node:test`) | **13 Tests bestanden** (inkl. `settlements.test.mjs` mit Land-/Seestädten und Lebensräumen) |
 | Playwright E2E | **2 Tests bestanden**, keine Konsolenfehler (inkl. Baukosten-Info mit Wartezeit und Forschungsbaum) |
 | Migration im Stack | `docker compose up -d --build`: Migration 0002 ausgeführt, 55 Definitionen installiert, Integritätsprüfung „ok“ |
-| Visuelle Prüfung | Entwicklungsstufen 1–8 auf Erd-, Ozean-, Wüsten- und Ödlandwelt mit einem nicht eingecheckten Playwright-Skript gerendert und begutachtet; keine Konsolenfehler |
+| Visuelle Prüfung | Entwicklungsstufen 1–8 auf Erd-, Ozean-, Wüsten- und Ödlandwelt sowie die Lebensräume (Landgewinnung, Inseln, Wasserwelt, Kuppeln, Solarparks, Eis) mit einem nicht eingecheckten Playwright-Skript gerendert und begutachtet; keine Konsolenfehler |
 | Docker (0.1.0) | `docker compose up -d --build`: alle Dienste gesund; `/healthz` und `/api/v1/health` 200; DB-Datei über HTTP 404; Worker schloss Bauaufträge ohne Browser ab; `docker compose stop worker` → „Worker kontrolliert beendet“; Backup mit Integrität „ok“ |
 
 ## Abdeckung nach Spezifikation (Abschnitt 40)

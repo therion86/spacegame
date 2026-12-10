@@ -93,12 +93,34 @@ uniform float uAtm, uTemp, uTime;
 uniform vec4 uSettle[8];      // Siedlungen: Richtung (Objektraum) + Gründungsschwelle
 uniform float uDev;           // Entwicklung 0 (Außenposten) … 1 (Ökumenopolis)
 uniform float uInhabited;     // 1 = von einem Volk bewohnt
+uniform float uSettleKind[8]; // 0 = Landstadt, 1 = Seestadt
+uniform float uMarine;        // 0..1 Ausweichen aufs Meer (wenig Land)
+uniform float uDomes;         // 1 = lebensfeindlich → Kuppelstädte
+uniform float uArid;          // 1 = Solarparks statt Felder
+uniform float uIceWorld;      // 1 = Eis ist bebaubar
 uniform vec3 uSun, uSunColor;
 uniform float uPollution;
 varying vec3 vObj;
 varying vec3 vWorldPos;
 varying vec3 vNormalW;
 ${NOISE}
+
+// Zellmuster (Abstand zum nächsten Zellpunkt) für Kuppeln
+vec3 hash33(vec3 p){
+  p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yxz + 33.33);
+  return fract((p.xxy + p.yxx) * p.zyx);
+}
+float cellDist(vec3 p){
+  vec3 i = floor(p), f = fract(p);
+  float d = 8.0;
+  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
+    vec3 g = vec3(float(x), float(y), float(z));
+    vec3 o = hash33(i + g) * 0.8 + 0.1;
+    d = min(d, length(g + o - f));
+  }
+  return d;
+}
 
 vec3 ramp(float t){
   vec3 c = mix(cLow, cMid, smoothstep(0.0, 0.35, t));
@@ -197,17 +219,23 @@ void main(){
 
     // Besiedlung: Städte wachsen um ihre Gründungsorte, späte Stufen überziehen das Land
     if (uInhabited > 0.5) {
-      float altT = clamp((h - uSea) / max(0.05, 1.0 - uSea) * 1.6, 0.0, 1.0);
-      float buildable = (1.0 - water) * (1.0 - ice) * smoothstep(0.9, 0.6, altT);
+      // Höhe über Grund: ohne Meer (Meeresspiegel −1) zählt ein Normalniveau, sonst wären ganze Welten „Gipfel“
+      float base = max(uSea, -0.45);
+      float altT = clamp((h - base) / max(0.05, 1.0 - base) * 1.6, 0.0, 1.0);
+      float onIce = ice * (1.0 - uIceWorld);   // Polkappen nur auf Eiswelten bebaubar
+      float buildable = (1.0 - water) * (1.0 - onIce) * smoothstep(0.9, 0.6, altT);
       float jit = fbm(p * 11.0 + uOffset * 1.7, 3, 0.55);
       float reach = 0.0;  // Umland: Felder und Straßen
+      float seaUrban = 0.0;
       for (int i = 0; i < 8; i++) {
         vec4 s = uSettle[i];
         if (uDev < s.w) continue;
         float g = clamp((uDev - s.w) / 0.45, 0.0, 1.0);
         float r = (0.03 + 0.19 * g) * (i == 0 ? 1.3 : 1.0);
         float d = length(p - s.xyz) + jit * r * 0.6;
-        urban = max(urban, smoothstep(r, r * 0.2, d));
+        float m = smoothstep(r, r * 0.2, d);
+        if (uSettleKind[i] > 0.5) seaUrban = max(seaUrban, m * 0.9);
+        else urban = max(urban, m);
         reach = max(reach, smoothstep(r * 3.4, r, d));
       }
       float sprawl = clamp((uDev - 0.5) / 0.5, 0.0, 1.0);
@@ -217,16 +245,48 @@ void main(){
       reach = max(reach, sprawl);
       urban *= buildable * mix(0.7, 1.0, smoothstep(0.35, 0.0, altT));
 
-      // Tagseite: Felder im Umland (nur bei lebensfreundlichen Temperaturen), Beton, Straßen
-      float hab = step(235.0, uTemp) * step(uTemp, 330.0);
+      // Auf dem Wasser: Seestädte, ab Stufe ~4 Landgewinnung im Flachwasser vor den Küsten,
+      // auf Wasserwelten in späten Stufen schwimmende Arkologien auch auf offener See
+      float openWater = water * (1.0 - ice);
+      float shallow = smoothstep(0.14, 0.0, uSea - h);
+      float reclaim = clamp((uDev - 0.4) / 0.4, 0.0, 1.0);
+      seaUrban = max(seaUrban, shallow * reach * reclaim * mix(0.45, 0.85, uMarine));
+      seaUrban = max(seaUrban, uMarine * sprawl * smoothstep(0.3 - sprawl * 0.6, 0.45 - sprawl * 0.6, field + jit * 0.3) * 0.85);
+      seaUrban *= openWater;
+
+      // Tagseite: Felder bzw. Solarparks im Umland, Beton oder Kuppeln, Straßen
+      float hab = step(235.0, uTemp) * step(uTemp, 330.0) * (1.0 - uDomes);
       float patchN = snoise(p * 75.0 + uOffset * 3.0);
-      vec3 farm = mix(vec3(0.58, 0.52, 0.27), vec3(0.3, 0.42, 0.17), step(0.0, patchN));
-      albedo = mix(albedo, farm, reach * (1.0 - urban) * buildable * hab * 0.4);
-      float blocks = snoise(p * 240.0 + uOffset) * 0.5 + 0.5;
-      vec3 concrete = mix(vec3(0.24, 0.24, 0.25), vec3(0.56, 0.55, 0.52), blocks * density);
-      float streets = smoothstep(0.9, 0.97, 1.0 - abs(snoise(p * 95.0 - uOffset)));
-      concrete *= 1.0 - streets * 0.45;
-      albedo = mix(albedo, concrete, urban * 0.72);
+      float around = reach * (1.0 - urban) * buildable;
+      if (uArid > 0.5) {
+        float rows = step(0.45, fract(dot(p, vec3(0.8, 0.2, 0.55)) * 420.0));
+        vec3 solar = mix(vec3(0.07, 0.1, 0.17), vec3(0.2, 0.24, 0.3), rows);
+        albedo = mix(albedo, solar, around * step(0.15, patchN) * smoothstep(0.1, 0.3, uDev) * 0.85);
+      } else {
+        vec3 farm = mix(vec3(0.58, 0.52, 0.27), vec3(0.3, 0.42, 0.17), step(0.0, patchN));
+        albedo = mix(albedo, farm, around * hab * 0.4);
+      }
+      if (uDomes > 0.5) {
+        // Kuppelstädte: einzelne Glaskuppeln mit hellem Rand statt offener Bebauung
+        float cd = cellDist(p * 70.0 + uOffset);
+        float dome = smoothstep(0.42, 0.34, cd);
+        float rim = smoothstep(0.3, 0.36, cd) * smoothstep(0.46, 0.4, cd);
+        albedo = mix(albedo, mix(vec3(0.12, 0.17, 0.24), vec3(0.8, 0.88, 0.95), rim), urban * dome * 0.9);
+        albedo = mix(albedo, vec3(0.3, 0.32, 0.34), urban * (1.0 - dome) * 0.25);
+        urban *= mix(0.25, 1.0, dome);
+      } else {
+        float blocks = snoise(p * 240.0 + uOffset) * 0.5 + 0.5;
+        vec3 concrete = mix(vec3(0.24, 0.24, 0.25), vec3(0.56, 0.55, 0.52), blocks * density);
+        float streets = smoothstep(0.9, 0.97, 1.0 - abs(snoise(p * 95.0 - uOffset)));
+        concrete *= 1.0 - streets * 0.45;
+        albedo = mix(albedo, concrete, urban * 0.72);
+      }
+      // Plattformen: metallische Decks mit Wasserkanälen dazwischen
+      float pads = smoothstep(-0.3, -0.05, snoise(p * 85.0 + uOffset * 2.0));
+      vec3 deck = mix(vec3(0.2, 0.25, 0.3), vec3(0.5, 0.55, 0.6), pads);
+      albedo = mix(albedo, deck, seaUrban * mix(0.35, 0.85, pads));
+      water *= 1.0 - seaUrban * pads * 0.9;
+      urban = max(urban, seaUrban * mix(0.5, 1.0, pads));
       float lane = 1.0 - abs(snoise(p * 26.0 + uOffset * 2.3));
       roads = smoothstep(0.965, 0.992, lane) * reach * buildable * smoothstep(0.18, 0.35, uDev);
       albedo = mix(albedo, vec3(0.3, 0.3, 0.3), roads * 0.45);

@@ -100,39 +100,93 @@ function landHeight(dna, p) {
   return fbm(p[0] * sc + off[0] * 0.05, p[1] * sc + off[1] * 0.05, p[2] * sc + off[2] * 0.05, 4, v.roughness ?? 0.5);
 }
 
+const HOSTILE = new Set(['barren', 'dwarf', 'toxic', 'volcanic']);
+
 /**
- * Bis zu 8 Siedlungen [x, y, z, aktivierung] auf dem Einheitskreis (Objektkoordinaten).
+ * Lebensraumprofil: bestimmt, wie ein Volk auf diesem Planeten baut.
+ *  marine   0..1  Anteil, mit dem Städte aufs Wasser ausweichen (wenig Land / Ozeanwelt)
+ *  domes    0|1   lebensfeindlich (keine/kaum Atmosphäre, Gift, Lava, Extremtemperatur) → Kuppelstädte
+ *  arid     0|1   Wüste oder heiß und trocken → Solarparks statt Felder
+ *  iceWorld 0|1   Eiswelt → Eis ist bebaubar
+ */
+export function habitatFor(dna) {
+  return profile(dna).habitat;
+}
+
+/**
+ * Bis zu 8 Siedlungen [x, y, z, aktivierung, art] auf der Einheitskugel (Objektkoordinaten).
+ * art: 0 = Landstadt, 1 = Seestadt (Plattformen auf dem Wasser).
  * Leere Liste für Gasriesen und Gürtel.
  */
 export function settlementsFor(dna) {
-  if (!dna || dna.type === 'gas_giant' || dna.type === 'ice_giant' || dna.type === 'asteroid_belt') return [];
+  return profile(dna).settlements;
+}
+
+function profile(dna) {
+  if (!dna || dna.type === 'gas_giant' || dna.type === 'ice_giant' || dna.type === 'asteroid_belt') {
+    return { settlements: [], habitat: { marine: 0, domes: 0, arid: 0, iceWorld: 0, landFraction: 0 } };
+  }
   const key = `${dna.seed}|${dna.type}`;
   if (cache.has(key)) return cache.get(key);
   const v = dna.visual || {};
   const sea = v.sea_level ?? -1;
-  const iceLat = 1 - (v.ice_caps ?? 0) * 0.85 - 0.08;
+  const temp = dna.temperature ?? 280;
+  const iceWorld = dna.type === 'ice' || temp < 230 ? 1 : 0;
+  const iceLat = iceWorld ? 0.9 : 1 - (v.ice_caps ?? 0) * 0.85 - 0.08;
   const rnd = mulberry32((dna.seed ?? 1) * 2654435761);
-  const candidates = [];
-  for (let i = 0; i < 700; i++) {
+  const land = [], water = [];
+  let landSamples = 0;
+  const N = 700;
+  for (let i = 0; i < N; i++) {
     // gleichmäßig auf der Kugel, Pole gemieden
     const y = (rnd() * 2 - 1) * 0.82;
     const r = Math.sqrt(1 - y * y), a = rnd() * Math.PI * 2;
     const p = [r * Math.cos(a), y, r * Math.sin(a)];
-    if (Math.abs(y) > iceLat) continue;
     const above = landHeight(dna, p) - sea;
-    if (above < 0.035) continue;                       // Wasser oder zu nah an der Küste
-    const coast = Math.max(0, 1 - Math.abs(above - 0.09) / 0.2);   // Küstennähe bevorzugt
+    if (above >= 0) landSamples++;
+    const jitter = rnd() * 0.08;
+    if (Math.abs(y) > iceLat) continue;
     const temperate = 1 - Math.abs(y) * 0.6;           // gemäßigte Breiten bevorzugt
-    candidates.push({ p, score: coast * 0.65 + temperate * 0.35 + rnd() * 0.08 });
+    if (above >= 0.035) {                               // Land mit Sicherheitsabstand zur Küste
+      const coast = Math.max(0, 1 - Math.abs(above - 0.09) / 0.2);
+      land.push({ p, kind: 0, score: coast * 0.65 + temperate * 0.35 + jitter });
+    } else if (above <= -0.03) {                        // Wasser: Flachwasser nahe der Küste bevorzugt
+      const shallow = Math.max(0, 1 - Math.abs(above + 0.08) / 0.25);
+      water.push({ p, kind: 1, score: shallow * 0.6 + temperate * 0.4 + jitter });
+    }
   }
-  candidates.sort((a, b) => b.score - a.score);
-  const chosen = [];
-  for (const c of candidates) {
-    if (chosen.length >= MAX_SETTLEMENTS) break;
-    const minDist = chosen.length < 3 ? 0.42 : 0.3;  // Winkelabstand (rad) zwischen Städten
-    if (chosen.every((o) => Math.acos(Math.min(1, o.p[0] * c.p[0] + o.p[1] * c.p[1] + o.p[2] * c.p[2])) > minDist)) chosen.push(c);
+  const landFraction = landSamples / N;
+  // Wenig Land: ein Teil der Städte entsteht auf dem Meer (bei reinen Wasserwelten alle)
+  const marine = Math.max(0, Math.min(1, (0.35 - landFraction) / 0.3));
+  const habitat = {
+    marine,
+    domes: HOSTILE.has(dna.type) || (v.atmosphere_strength ?? 0.3) < 0.1 || temp < 190 || temp > 370 ? 1 : 0,
+    arid: dna.type === 'desert' || (temp > 315 && landFraction > 0.7) ? 1 : 0,
+    iceWorld,
+    landFraction,
+  };
+  const pick = (cands, max, taken) => {
+    cands.sort((a, b) => b.score - a.score);
+    const out = [];
+    for (const c of cands) {
+      if (out.length >= max) break;
+      const all = taken.concat(out);
+      const minDist = all.length < 3 ? 0.42 : 0.3;     // Winkelabstand (rad) zwischen Städten
+      if (all.every((o) => Math.acos(Math.min(1, o.p[0] * c.p[0] + o.p[1] * c.p[1] + o.p[2] * c.p[2])) > minDist)) out.push(c);
+    }
+    return out;
+  };
+  const seaSlots = land.length === 0 ? MAX_SETTLEMENTS : Math.round(marine * (MAX_SETTLEMENTS - 1));
+  const onLand = pick(land, MAX_SETTLEMENTS - seaSlots, []);
+  const atSea = pick(water, MAX_SETTLEMENTS - onLand.length, onLand);
+  // Hauptstadt an Land, falls es Land gibt; danach Land- und Seestädte im Wechsel
+  const order = [];
+  for (let i = 0; order.length < onLand.length + atSea.length; i++) {
+    if (i < onLand.length) order.push(onLand[i]);
+    if (i < atSea.length) order.push(atSea[i]);
   }
-  const out = chosen.map((c, i) => [c.p[0], c.p[1], c.p[2], ACTIVATION[i]]);
+  const settlements = order.map((c, i) => [c.p[0], c.p[1], c.p[2], ACTIVATION[i], c.kind]);
+  const out = { settlements, habitat };
   cache.set(key, out);
   return out;
 }

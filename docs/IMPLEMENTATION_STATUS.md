@@ -1,6 +1,6 @@
 # Umsetzungsstand
 
-Stand: 2026-12-10, Version 0.3.0.
+Stand: 2026-12-10, Version 0.3.1.
 
 Legende: **Getestet** = implementiert und durch automatisierte Tests abgedeckt · **Implementiert** = vorhanden, nur manuell/indirekt geprüft · **In Entwicklung** · **Geplant** · **Fehlerhaft** · **Bewusst zurückgestellt**
 
@@ -31,7 +31,7 @@ Legende: **Getestet** = implementiert und durch automatisierte Tests abgedeckt �
 | Freie Heimatweltwahl inkl. Vorschlag | Getestet | E2E, `ApiTest::testSectorSuitabilityMatchesSystemEligibility` |
 | Sechs Spezies mit Modifikatoren und Bewohnbarkeit | Getestet | `EconomyTest`, `HomeworldGuardTest` |
 | WebGL-Planetenrenderer | Implementiert | E2E-Screenshots (Software-WebGL); keine Pixeltests |
-| Lebende Planeten: Entwicklungswert, Siedlungen auf Land, Stadtlichter, Felder, Straßen, Satelliten, Orbitalring | Implementiert | `DevelopmentTest`, `SimulationTest::testStageUpCreatesNotificationAndViewShowsDevelopment`, `tests/js/settlements.test.mjs`; Optik visuell geprüft (Software-WebGL) |
+| Lebende Planeten: Entwicklungswert, Siedlungen an Land und auf See, umweltabhängige Bebauung (Landgewinnung, Kuppeln, Solarparks, Eisstädte), Stadtlichter, Felder, Straßen, Satelliten, Orbitalring | Implementiert | `DevelopmentTest`, `SimulationTest::testStageUpCreatesNotificationAndViewShowsDevelopment`, `tests/js/settlements.test.mjs`; Optik visuell geprüft (Software-WebGL) |
 | Forschung: Technologiebaum (DAG-Prüfung), imperiumsweite Warteschlange, Forschungspunktevorrat, Boni, Freischaltungen | Getestet | `TechTreeTest`, `ResearchTest`, `ApiTest::testResearchEndpoints`, E2E (Baumansicht) |
 | Baukosten-Info (Ressourcenname, Fehlmenge, Wartezeit bis leistbar) | Getestet | E2E (Hover mit genug Vorrat und mit Fehlmenge, Screenshots `06b`/`06c`) |
 | Tag/Nacht in Weltzeit, Ortszeit der Hauptstadt, Einstellung Planetenrotation | Implementiert | E2E-Screenshot Übersicht; Stundenwinkel-Rechnung ohne eigenen Test |
