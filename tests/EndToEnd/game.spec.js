@@ -41,6 +41,37 @@ test('Neues Spiel → freie Heimatweltwahl → Gründung → Gebäudebau', async
   await expect(card.locator('.b-level')).not.toHaveText(levelBefore);
   await page.screenshot({ path: 'screenshots/06-buildings.png' });
 
+  // Ressourcen-Info beim Überfahren der Baukosten: Name, Vorrat, Wartezeit
+  const waiting = page.locator('.bcard', { has: page.locator('.afford-in') }).first();
+  const costCard = (await waiting.count()) ? waiting : page.locator('.bcard', { has: page.locator('.costs .c') }).first();
+  await costCard.scrollIntoViewIfNeeded();
+  await costCard.locator('.costs .c.short, .costs .c').first().hover();
+  const tip = page.locator('.res-tip');
+  await expect(tip).toBeVisible();
+  await expect(tip).toContainText('Benötigt');
+  await expect(tip).toContainText(/Leistbar in|Genug vorhanden|Nicht erreichbar/);
+  await page.screenshot({ path: 'screenshots/06b-cost-tooltip.png' });
+  await page.mouse.move(5, 5);
+  await expect(tip).toBeHidden();
+
+  // Vorrat gezielt aufbrauchen: Danach zeigt eine Karte „leistbar in …“ und die Info die Wartezeit
+  for (let i = 0; i < 3 && !(await page.locator('.afford-in').count()); i++) {
+    const kv = page.locator('.bcard', { hasText: 'Kolonieverwaltung' }).first();
+    const b = kv.getByRole('button', { name: /Ausbau auf/ });
+    if (!(await b.isEnabled())) break;
+    const before = await kv.locator('.b-level').innerText();
+    await b.click();
+    await expect(kv.locator('.b-level')).not.toHaveText(before);
+  }
+  const waitEl = page.locator('.afford-in', { hasText: /leistbar in|nicht leistbar/ }).first();
+  await expect(waitEl).toBeVisible();
+  const waitCard = page.locator('.bcard', { has: waitEl });
+  await waitCard.locator('.costs .c.short').first().hover();
+  await expect(tip).toContainText('Fehlt');
+  await expect(tip).toContainText(/Leistbar in|Nicht erreichbar/);
+  await page.screenshot({ path: 'screenshots/06c-cost-wait.png' });
+  await page.mouse.move(5, 5);
+
   // Sonnensystem- und Galaxieansicht
   await page.locator('.nav-item', { hasText: 'Sonnensystem' }).first().click();
   await page.waitForTimeout(1200);

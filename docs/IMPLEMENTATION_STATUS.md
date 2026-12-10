@@ -32,6 +32,7 @@ Legende: **Getestet** = implementiert und durch automatisierte Tests abgedeckt �
 | Sechs Spezies mit Modifikatoren und Bewohnbarkeit | Getestet | `EconomyTest`, `HomeworldGuardTest` |
 | WebGL-Planetenrenderer | Implementiert | E2E-Screenshots (Software-WebGL); keine Pixeltests |
 | Lebende Planeten: Entwicklungswert, Siedlungen auf Land, Stadtlichter, Felder, Straßen, Satelliten, Orbitalring | Implementiert | `DevelopmentTest`, `SimulationTest::testStageUpCreatesNotificationAndViewShowsDevelopment`, `tests/js/settlements.test.mjs`; Optik visuell geprüft (Software-WebGL) |
+| Baukosten-Info (Ressourcenname, Fehlmenge, Wartezeit bis leistbar) | Getestet | E2E (Hover mit genug Vorrat und mit Fehlmenge, Screenshots `06b`/`06c`) |
 | Tag/Nacht in Weltzeit, Ortszeit der Hauptstadt, Einstellung Planetenrotation | Implementiert | E2E-Screenshot Übersicht; Stundenwinkel-Rechnung ohne eigenen Test |
 | Heimatplanetenschutz (Logik + Trigger, alle Pfade) | Getestet | `HomeworldProtectionTest`, `HomeworldGuardTest`, API/E2E |
 | Ressourcen, Energie, Lager, Engpässe | Getestet | `EconomyTest` |

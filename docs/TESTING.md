@@ -45,7 +45,7 @@ Der Test legt einen echten Spielstand an (Menü → Neues Spiel → Startplatzvo
 | `php -l` aller PHP-Dateien | keine Syntaxfehler |
 | `node --check` aller Frontend-Module | keine Syntaxfehler |
 | JS-Unit (`node:test`) | **12 Tests bestanden** (inkl. `settlements.test.mjs`) |
-| Playwright E2E | **2 Tests bestanden**, keine Konsolenfehler |
+| Playwright E2E | **2 Tests bestanden**, keine Konsolenfehler (0.2.1: inkl. Baukosten-Info mit Wartezeit) |
 | Visuelle Prüfung | Entwicklungsstufen 1–8 auf Erd-, Ozean-, Wüsten- und Ödlandwelt mit einem nicht eingecheckten Playwright-Skript gerendert und begutachtet; keine Konsolenfehler |
 | Docker (0.1.0) | `docker compose up -d --build`: alle Dienste gesund; `/healthz` und `/api/v1/health` 200; DB-Datei über HTTP 404; Worker schloss Bauaufträge ohne Browser ab; `docker compose stop worker` → „Worker kontrolliert beendet“; Backup mit Integrität „ok“ |
 

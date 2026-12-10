@@ -1,6 +1,6 @@
 // Spieloberfläche: Kommandozentrale eines interstellaren Imperiums.
 import { api, serverNow, ApiError } from '../core/api.js';
-import { h, clear, toast, confirmDialog, whenIdle } from '../core/dom.js';
+import { h, append, clear, toast, confirmDialog, whenIdle } from '../core/dom.js';
 import { t } from '../core/i18n.js';
 import { num, rate, duration, clockTime, dateTime, dec, kelvinToC, pct } from '../core/format.js';
 import { graphics, saveGraphics } from '../core/settings.js';
@@ -69,6 +69,7 @@ export class GameScreen {
     this.side = h('aside', { class: 'side' });
     this.strip = h('div', { class: 'strip' });
     this.catchupEl = h('div', { class: 'catchup', style: { display: 'none' } }, 'Simulation wird nachberechnet …');
+    this.tip = h('div', { class: 'res-tip', role: 'tooltip' });
     this.el = h('div', { class: 'game' },
       h('header', { class: 'topbar' },
         h('div', { class: 'brand', onclick: () => navigate('#/'), title: 'Hauptmenü' }, h('span', { class: 'icon', style: { width: '26px', height: '18px' }, html: flagSvg(w.empire.flag, w.empire.color_primary, w.empire.color_secondary) }), 'AETERNIS'),
@@ -76,7 +77,7 @@ export class GameScreen {
         h('div', { class: 'topright' },
           h('div', { class: 'res', title: 'Credits (imperiumsweit)' }, h('span', { class: 'icon', html: resourceIcon('credits') }), this.creditsEl = h('div', { class: 'r-val' }, num(w.empire.credits)), h('div', { class: 'r-rate zero' }, sp.short)),
           this.clock)),
-      this.nav, this.main, this.side, this.strip, this.catchupEl);
+      this.nav, this.main, this.side, this.strip, this.catchupEl, this.tip);
     this.root.append(this.el);
     this._renderNav();
   }
@@ -164,7 +165,68 @@ export class GameScreen {
     return Math.max(0, v);
   }
 
+  /**
+   * Wartezeit, bis `amount` einer Ressource vorrätig ist (bei aktueller Nettoproduktion).
+   * @returns {{ms: number|null, reason?: string}} ms = null: mit der aktuellen Produktion nie
+   */
+  affordIn(res, amount) {
+    const r = this.colony?.resources?.[res];
+    const have = this.stock(res);
+    if (have >= amount) return { ms: 0 };
+    if (!r) return { ms: null, reason: 'auf dieser Kolonie nicht vorhanden' };
+    if (r.cap !== null && amount > r.cap) return { ms: null, reason: `Lager zu klein (max. ${num(r.cap)}) – Lager ausbauen` };
+    if (r.rate_per_hour <= 0) return { ms: null, reason: r.rate_per_hour < 0 ? 'Bestand sinkt – Verbrauch übersteigt die Produktion' : 'keine Produktion' };
+    return { ms: Math.ceil(((amount - have) / r.rate_per_hour) * 3_600_000) };
+  }
+
+  /** Wartezeit für alle Kosten eines Gebäudes: längste Einzelwartezeit, null wenn eine Ressource nie reicht. */
+  affordAll(cost) {
+    let ms = 0;
+    for (const [res, v] of Object.entries(cost)) {
+      const a = this.affordIn(res, v);
+      if (a.ms === null) return { ms: null, reason: `${state.meta.resources[res]?.name || res}: ${a.reason}` };
+      ms = Math.max(ms, a.ms);
+    }
+    return { ms };
+  }
+
+  /** Schwebende Ressourcen-Info an einem Kostenelement (Name, Bestand, Fehlmenge, Wartezeit – live). */
+  _costTip(el, res, amount) {
+    const render = () => {
+      const meta = state.meta.resources[res] || { name: res };
+      const r = this.colony?.resources?.[res];
+      const have = this.stock(res);
+      const a = this.affordIn(res, amount);
+      const row = (k, v, cls = '') => h('div', { class: 'tip-row' }, h('span', { class: 'faint' }, k), h('span', { class: 'mono ' + cls }, v));
+      clear(this.tip);
+      append(this.tip, [
+        h('div', { class: 'tip-head' }, h('span', { class: 'icon', html: resourceIcon(res) }), meta.name),
+        row('Benötigt', num(amount)),
+        row('Vorrat', num(have) + (r?.cap != null ? ` / ${num(r.cap)}` : '')),
+        have < amount ? row('Fehlt', num(amount - have), 'bad') : null,
+        r ? row('Netto', rate(r.rate_per_hour), r.rate_per_hour < 0 ? 'bad' : '') : null,
+        h('div', { class: 'tip-foot ' + (a.ms === 0 ? 'ok' : a.ms === null ? 'bad' : 'warn') },
+          a.ms === 0 ? 'Genug vorhanden' : a.ms === null ? 'Nicht erreichbar: ' + a.reason : `Leistbar in ${duration(a.ms)} (${clockTime(serverNow() + a.ms)})`)]);
+    };
+    const place = (e) => {
+      const pad = 14, w = this.tip.offsetWidth, hh = this.tip.offsetHeight;
+      const x = Math.min(window.innerWidth - w - 8, e.clientX + pad), y = e.clientY + pad + hh > window.innerHeight ? e.clientY - hh - pad : e.clientY + pad;
+      this.tip.style.transform = `translate(${Math.max(8, x)}px, ${y}px)`;
+    };
+    el.addEventListener('mouseenter', (e) => { render(); this.tip.style.display = 'block'; place(e); this._tipRender = render; });
+    el.addEventListener('mousemove', place);
+    el.addEventListener('mouseleave', () => { this.tip.style.display = 'none'; this._tipRender = null; });
+  }
+
   _tick() {
+    this._tipRender?.();
+    for (const el of this.root.querySelectorAll('[data-afford-at]')) {
+      const left = Number(el.dataset.affordAt) - serverNow();
+      el.textContent = left > 0 ? `leistbar in ${duration(left)}` : 'jetzt leistbar';
+      el.classList.toggle('ready', left <= 0);
+      const btn = el.closest('.bcard')?.querySelector('button[data-wait-afford]');
+      if (btn && left <= 0) { btn.disabled = false; btn.removeAttribute('data-wait-afford'); }
+    }
     this.clock.replaceChildren(h('div', {}, clockTime(serverNow())), h('div', { class: 'faint' }, `Weltzeit · ${this.world.speed}x`));
     for (const el of this.resbar.querySelectorAll('[data-res]')) {
       const res = el.dataset.res;
@@ -282,6 +344,8 @@ export class GameScreen {
   // ------------------------------------------------------------------ Ansichten
 
   show(view, params = []) {
+    this.tip.style.display = 'none';
+    this._tipRender = null;
     const pid = Number(params?.[0]);
     if (pid && pid !== this.colonyId && this.world.colonies.some((c) => c.id === pid)) {
       this.colonyId = pid;
@@ -435,7 +499,14 @@ export class GameScreen {
         h('div', { class: 'dim' }, `Felder ${c.fields.used} / ${c.fields.total} · Warteschlange ${data.queue.length} / ${data.queue_max}`)),
       tabs, grid);
     for (const b of data.buildings.filter((x) => cat === 'all' || x.category === cat)) {
-      const costEls = Object.entries(b.cost).map(([res, v]) => h('span', { class: 'c' + (this.stock(res) < v ? ' short' : '') }, h('span', { class: 'icon', html: resourceIcon(res) }), num(v)));
+      const costEls = Object.entries(b.cost).map(([res, v]) => {
+        const el = h('span', { class: 'c' + (this.stock(res) < v ? ' short' : '') }, h('span', { class: 'icon', html: resourceIcon(res) }), num(v));
+        this._costTip(el, res, v);
+        return el;
+      });
+      const wait = this.affordAll(b.cost);
+      if (wait.ms > 0) costEls.push(h('span', { class: 'afford-in', dataset: { affordAt: String(serverNow() + wait.ms) } }, `leistbar in ${duration(wait.ms)}`));
+      else if (wait.ms === null) costEls.push(h('span', { class: 'afford-in never', title: wait.reason }, 'mit aktueller Produktion nicht leistbar'));
       const eff = [];
       for (const [r, v] of Object.entries(b.effect.produces || {})) if (v) eff.push(h('span', { class: 'e-pos' }, `${state.meta.resources[r].name} ${rate(v)}`));
       for (const [r, v] of Object.entries(b.effect.consumes || {})) if (v) eff.push(h('span', { class: 'e-neg' }, `${state.meta.resources[r].name} ${rate(-v)}`));
@@ -443,7 +514,8 @@ export class GameScreen {
       for (const [cl, v] of Object.entries(b.effect.storage || {})) eff.push(h('span', { class: 'e-pos' }, `Lager (${cl === 'solid' ? 'Feststoffe' : cl === 'liquid' ? 'Flüssigkeiten' : 'Gase'}) +${num(v)}`));
       if (b.effect.build_speed) eff.push(h('span', { class: 'e-pos' }, `Bautempo +${Math.round(b.effect.build_speed * 100)} %`));
       const affordable = Object.entries(b.cost).every(([res, v]) => this.stock(res) >= v);
-      const btn = h('button', { class: 'btn small primary', disabled: !b.available || !affordable || data.queue.length >= data.queue_max, onclick: () => { btn.disabled = true; this.build(b.id); } },
+      const blockedOther = !b.available || data.queue.length >= data.queue_max;
+      const btn = h('button', { class: 'btn small primary', disabled: blockedOther || !affordable, 'data-wait-afford': !blockedOther && !affordable && wait.ms > 0, onclick: () => { btn.disabled = true; this.build(b.id); } },
         b.level === 0 && !b.queued ? 'Errichten' : `Ausbau auf ${b.next_level}`);
       grid.append(h('div', { class: 'bcard' + (b.available ? '' : ' locked') },
         h('div', { class: 'art', html: buildingArt(b.asset, Math.max(1, b.level)) }),

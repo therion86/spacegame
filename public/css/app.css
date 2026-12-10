@@ -330,3 +330,15 @@ table.data tr:hover td { background: rgba(92, 200, 232, 0.03); }
 .local-time { position: absolute; right: 22px; top: 22px; display: flex; align-items: center; gap: 8px; padding: 6px 12px;
   background: rgba(6, 10, 20, 0.55); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 999px; font-size: 0.84rem; pointer-events: none; }
 .local-time .icon { width: 16px; height: 16px; color: #ffd08a; }
+
+/* Ressourcen-Info an Baukosten */
+.res-tip { position: fixed; left: 0; top: 0; z-index: 50; display: none; min-width: 210px; padding: 9px 12px; pointer-events: none;
+  background: var(--panel-solid); border: 1px solid var(--line-strong); border-radius: 4px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5); font-size: 0.84rem; }
+.res-tip .tip-head { display: flex; align-items: center; gap: 7px; font-weight: 600; margin-bottom: 6px; }
+.res-tip .tip-head .icon { width: 16px; height: 16px; }
+.res-tip .tip-row { display: flex; justify-content: space-between; gap: 18px; line-height: 1.55; }
+.res-tip .tip-foot { margin-top: 7px; padding-top: 6px; border-top: 1px solid var(--line); }
+.costs .c { cursor: help; }
+.costs .afford-in { color: var(--warn); font-size: 0.8rem; }
+.costs .afford-in.ready { color: var(--ok); }
+.costs .afford-in.never { color: var(--bad); }

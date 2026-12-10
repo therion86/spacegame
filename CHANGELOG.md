@@ -2,6 +2,12 @@
 
 Alle nennenswerten Änderungen. Format angelehnt an „Keep a Changelog“, Versionierung nach SemVer.
 
+## [0.2.1] – 2026-12-10
+
+### Hinzugefügt
+- Gebäudeansicht: Beim Überfahren einer Baukostenangabe erscheint eine Info zur Ressource: Name, Bedarf, Vorrat und Lagergrenze, Fehlmenge, Nettoproduktion. Dazu die Wartezeit bis „leistbar“ samt Uhrzeit oder der Grund, warum es mit der aktuellen Produktion nie reicht (Lager zu klein, keine Produktion, Bestand sinkt). Die Angaben laufen live mit.
+- Gebäudekarten zeigen „leistbar in …“ als Countdown. Ist die Zeit erreicht, wird der Bauknopf ohne Neuladen freigegeben.
+
 ## [0.2.0] – 2026-12-10
 
 Lebende Planeten: Die Welten verändern sich sichtbar mit der Entwicklung ihrer Völker, und Tag und Nacht folgen der Weltzeit.
