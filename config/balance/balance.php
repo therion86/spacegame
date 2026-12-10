@@ -59,4 +59,19 @@ return [
         'lease_ttl_ms' => 15000,
     ],
     'speeds' => [1, 2, 5, 10, 100],
+
+    // Sichtbare Entwicklung einer Kolonie (docs/GRAPHICS.md, docs/POPULATION.md).
+    // Phase 1: aus der Summe aller Gebäudestufen; ab Phase 4 zusätzlich aus der Bevölkerung.
+    // min_levels: Mindestsumme der Gebäudestufen für die Stufe. Zwischen zwei Stufen wächst
+    // die Kolonie stufenlos (Städte, Felder, Lichter, Orbitalverkehr).
+    'development' => [
+        1 => ['min_levels' => 0, 'name' => 'Kleiner Außenposten'],
+        2 => ['min_levels' => 10, 'name' => 'Forschungs- oder Bergbaukolonie'],
+        3 => ['min_levels' => 22, 'name' => 'Wachsende Siedlung'],
+        4 => ['min_levels' => 45, 'name' => 'Planetare Stadt'],
+        5 => ['min_levels' => 80, 'name' => 'Industrielle Metropole'],
+        6 => ['min_levels' => 130, 'name' => 'Hochentwickelte Zivilisation'],
+        7 => ['min_levels' => 200, 'name' => 'Megastadtwelt'],
+        8 => ['min_levels' => 300, 'name' => 'Ökumenopolis'],
+    ],
 ];

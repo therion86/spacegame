@@ -444,6 +444,7 @@ final class Kernel
             'ai_difficulties' => WorldService::AI_DIFFICULTIES,
             'flag_symbols' => WorldService::FLAG_SYMBOLS,
             'flag_patterns' => WorldService::FLAG_PATTERNS,
+            'development_stages' => $this->app->development->names(),
             'homeworld_min_habitability' => $c->balance('homeworld_min_habitability'),
             'homeworld_min_fields' => $c->balance('homeworld_min_fields'),
             'galaxy_count' => $this->app->universe->galaxyCount(),

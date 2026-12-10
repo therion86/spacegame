@@ -5,7 +5,7 @@
 ## Heute vorhanden
 
 - Nahrung wird produziert (Kolonieverwaltung, Hydroponikfarm) und gelagert; es gibt noch keinen Verbrauch durch Bevölkerung.
-- Die sichtbare Entwicklungsstufe einer Kolonie (1–8) ergibt sich aus der Summe der Gebäudestufen (`BuildQueueService::developmentStage`) und steuert die Stadtlichter im Renderer.
+- Die sichtbare Entwicklungsstufe einer Kolonie (1–8) ergibt sich aus der Summe der Gebäudestufen (`Domain\Colony\Development`, Schwellen in `config/balance/balance.php`) und steuert Besiedlung, Stadtlichter und Orbitalinfrastruktur im Renderer.
 - Speziesmodifikatoren `population_growth` und `food_need` sind gespeichert.
 
 ## Geplantes Modell

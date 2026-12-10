@@ -79,7 +79,7 @@ export async function renderMenu(root) {
   });
 
   const view = new PlanetView(stage, { interactive: true, fill: 0.78, offsetX: -0.2 });
-  view.setPlanet(SHOWCASE, { city: 0.35 });
+  view.setPlanet(SHOWCASE, { development: 4.6, spin: 'fast' });
   view.start();
   stage.append(h('div', { class: 'caption' }, 'Prozedural gerenderte Welt · ziehen zum Drehen'));
   return { dispose: () => view.dispose() };

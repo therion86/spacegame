@@ -322,3 +322,11 @@ table.data tr:hover td { background: rgba(92, 200, 232, 0.03); }
   .overview { grid-template-columns: 1fr 300px; }
   .setup-form { grid-template-columns: 1fr; }
 }
+
+/* Lebende Planeten: Entwicklungsfortschritt und Ortszeit der Hauptstadt */
+.dev-progress { margin-top: 12px; width: 260px; pointer-events: auto; }
+.dev-progress .bar { height: 4px; margin-top: 5px; background: rgba(255, 255, 255, 0.08); border-radius: 2px; overflow: hidden; }
+.dev-progress .bar > span { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), #ffd08a); }
+.local-time { position: absolute; right: 22px; top: 22px; display: flex; align-items: center; gap: 8px; padding: 6px 12px;
+  background: rgba(6, 10, 20, 0.55); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 999px; font-size: 0.84rem; pointer-events: none; }
+.local-time .icon { width: 16px; height: 16px; color: #ffd08a; }

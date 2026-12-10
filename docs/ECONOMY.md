@@ -65,7 +65,7 @@ Kosten: `Basiskosten × Kostenfaktor^(Stufe−1)`; Bauzeit: `Basiszeit × Zeitfa
 
 ## Entwicklungsstufe
 
-Aus der Summe aller Gebäudestufen (Schwellen 10/22/45/80/130/200/300 → Stufen 2–8). Sie steuert u. a. die Stadtlichter im Planetenrenderer. Ab Phase 4 fließt die Bevölkerung ein.
+Aus der Summe aller Gebäudestufen; Schwellen und Namen stehen in `config/balance/balance.php` → `development` (0/10/22/45/80/130/200/300 → Stufen 1–8), ausgewertet von `Domain\Colony\Development`. Die Kolonieansicht liefert zusätzlich den stetigen Wert `development.value` (z. B. 2,5 = halbe Strecke zu Stufe 3) sowie die nächste Schwelle. Ein Stufenaufstieg erzeugt eine Meldung (Kategorie `colony`). Der Wert steuert Städte, Lichter, Satelliten und Orbitalring im Planetenrenderer (siehe `GRAPHICS.md`). Ab Phase 4 fließt die Bevölkerung ein.
 
 ## Startbedingungen
 

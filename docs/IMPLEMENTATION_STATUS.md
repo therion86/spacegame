@@ -1,6 +1,6 @@
 # Umsetzungsstand
 
-Stand: 2026-12-09, Version 0.1.0.
+Stand: 2026-12-10, Version 0.2.0.
 
 Legende: **Getestet** = implementiert und durch automatisierte Tests abgedeckt · **Implementiert** = vorhanden, nur manuell/indirekt geprüft · **In Entwicklung** · **Geplant** · **Fehlerhaft** · **Bewusst zurückgestellt**
 
@@ -31,6 +31,8 @@ Legende: **Getestet** = implementiert und durch automatisierte Tests abgedeckt �
 | Freie Heimatweltwahl inkl. Vorschlag | Getestet | E2E, `ApiTest::testSectorSuitabilityMatchesSystemEligibility` |
 | Sechs Spezies mit Modifikatoren und Bewohnbarkeit | Getestet | `EconomyTest`, `HomeworldGuardTest` |
 | WebGL-Planetenrenderer | Implementiert | E2E-Screenshots (Software-WebGL); keine Pixeltests |
+| Lebende Planeten: Entwicklungswert, Siedlungen auf Land, Stadtlichter, Felder, Straßen, Satelliten, Orbitalring | Implementiert | `DevelopmentTest`, `SimulationTest::testStageUpCreatesNotificationAndViewShowsDevelopment`, `tests/js/settlements.test.mjs`; Optik visuell geprüft (Software-WebGL) |
+| Tag/Nacht in Weltzeit, Ortszeit der Hauptstadt, Einstellung Planetenrotation | Implementiert | E2E-Screenshot Übersicht; Stundenwinkel-Rechnung ohne eigenen Test |
 | Heimatplanetenschutz (Logik + Trigger, alle Pfade) | Getestet | `HomeworldProtectionTest`, `HomeworldGuardTest`, API/E2E |
 | Ressourcen, Energie, Lager, Engpässe | Getestet | `EconomyTest` |
 | 16 Gebäude, Voraussetzungen, Felder | Getestet | `EconomyTest`, `SimulationTest`, E2E |

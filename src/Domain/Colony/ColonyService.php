@@ -32,6 +32,7 @@ final class ColonyService
         private readonly Settlement $settlement,
         private readonly ResourceLedger $ledger,
         private readonly BuildingRules $rules,
+        private readonly Development $development,
     ) {
     }
 
@@ -166,6 +167,7 @@ final class ColonyService
             'is_homeworld' => (int) $row['is_homeworld'] === 1,
             'founded_at' => (int) $row['founded_at'],
             'development_stage' => (int) $row['development_stage'],
+            'development' => $this->development->describe(array_sum($this->levels($colonyId, false))),
             'server_time' => $nowMs,
             'resources' => $resources,
             'energy' => $rates['energy'],

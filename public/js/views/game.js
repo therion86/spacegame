@@ -7,7 +7,7 @@ import { graphics, saveGraphics } from '../core/settings.js';
 import { navigate, state } from '../core/router.js';
 import { icon, resourceIcon, flagSvg } from '../ui/icons.js';
 import { buildingArt } from '../ui/buildingArt.js';
-import { PlanetView, planetThumbnail, cityIntensity } from '../render/planet.js';
+import { PlanetView, planetThumbnail } from '../render/planet.js';
 import { GalaxyMap, SectorMap } from '../render/maps.js';
 import { SystemView } from '../ui/systemView.js';
 import { planetFacts, depositsBlock, habitabilityBlock } from '../ui/planetInfo.js';
@@ -21,7 +21,10 @@ const NAV = [
   ['politics', [['diplomacy', 4], ['espionage', 5], ['expeditions', 6], ['megastructures', 7]]],
   ['reports', [['combatReports', 5], ['messages'], ['statistics', 8], ['settings']]],
 ];
-const STAGES = ['', 'Kleiner Außenposten', 'Forschungs- oder Bergbaukolonie', 'Wachsende Siedlung', 'Planetare Stadt', 'Industrielle Metropole', 'Hochentwickelte Zivilisation', 'Megastadtwelt', 'Megastadtwelt'];
+/** Name einer Entwicklungsstufe (aus config/balance/balance.php → meta.development_stages). */
+const stageName = (n) => state.meta.development_stages?.[n] || '';
+/** Stetiger Entwicklungswert einer Kolonie (1,0 … 8,0) für den Planetenrenderer. */
+const devValue = (c) => c?.development?.value ?? c?.development_stage ?? 0;
 const TOPBAR_RES = ['metal', 'crystals', 'water', 'food', 'deuterium', 'noble_gases', 'rare_earths', 'alloys', 'microchips', 'research_points'];
 
 export class GameScreen {
@@ -245,7 +248,7 @@ export class GameScreen {
         h('div', { class: 'cc-sub' }, c.is_homeworld ? 'Heimatplanet · geschützt' : t('planetTypes.' + c.body_type)));
       this.strip.append(chip);
       if (c.id === this.colonyId && this.colony) {
-        whenIdle(() => { img.src = planetThumbnail(this.colony.planet, { size: 128, stage: this.colony.development_stage }); });
+        whenIdle(() => { img.src = planetThumbnail(this.colony.planet, { size: 128, development: devValue(this.colony) }); });
       }
     }
     this.strip.append(h('div', { class: 'faint', style: { fontSize: '0.8rem', padding: '0 10px' } }, 'Kolonisierung weiterer Planeten: Phase 2'));
@@ -306,17 +309,37 @@ export class GameScreen {
     const info = h('div', { class: 'overview-info' });
     this.main.append(h('div', { class: 'overview' }, stage, info));
     const pv = new PlanetView(stage, { fill: 0.82 });
-    pv.setPlanet(p, { city: cityIntensity(c.development_stage) });
+    pv.setPlanet(p, { development: devValue(c), clock: serverNow, speed: this.world.speed });
     pv.start();
     this.disposables.push(pv);
+    const dv = c.development;
+    const devBar = dv ? h('div', { class: 'dev-progress', title: dv.next_stage ? `Nächste Stufe „${stageName(dv.next_stage)}" ab ${dv.next_stage_levels} Gebäudestufen` : 'Höchste Entwicklungsstufe erreicht' },
+      h('div', { class: 'row between' }, h('span', { class: 'label' }, `Entwicklung · Stufe ${dv.stage}`), h('span', { class: 'faint mono' }, dv.next_stage ? `${dv.total_levels} / ${dv.next_stage_levels}` : 'max.')),
+      h('div', { class: 'bar' }, h('span', { style: { width: Math.round((dv.value - dv.stage) * 100) + '%' } }))) : null;
+    // Ortszeit der Hauptstadt: ergibt sich aus der Rotation des Planeten zur Sonne
+    const localClock = h('div', { class: 'local-time' });
+    const updateLocal = () => {
+      const lt = pv.localTime();
+      if (!lt) { localClock.style.display = 'none'; return; }
+      const hh = Math.floor(lt.hours), mm = Math.floor((lt.hours - hh) * 60);
+      const phase = lt.daylight > 0.1 ? 'Tag' : (lt.daylight > -0.1 ? (lt.hours < 12 ? 'Morgendämmerung' : 'Abenddämmerung') : 'Nacht');
+      localClock.style.display = '';
+      localClock.replaceChildren(h('span', { class: 'icon', html: icon(lt.daylight > 0 ? 'sun' : 'moon') }),
+        h('span', { class: 'mono' }, `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`),
+        h('span', { class: 'faint' }, `Ortszeit Hauptstadt · ${phase}`));
+    };
+    requestAnimationFrame(updateLocal);
+    this.timers.push(setInterval(updateLocal, 1000));
     stage.append(
       h('div', { class: 'overview-title' },
         h('div', { class: 'label' }, c.coord),
         h('div', { class: 'h1' }, c.name),
         h('div', { class: 'row', style: { marginTop: '8px' } },
           h('span', { class: 'tag accent' }, t('planetTypes.' + p.type)),
-          h('span', { class: 'tag' }, STAGES[c.development_stage] || ''),
-          c.is_homeworld ? h('span', { class: 'protect-badge', title: 'Kann nie erobert, übertragen, aufgegeben oder zerstört werden.' }, h('span', { class: 'icon', html: icon('shield') }), 'Heimatplanet · dauerhaft geschützt') : null)),
+          h('span', { class: 'tag' }, stageName(c.development_stage)),
+          c.is_homeworld ? h('span', { class: 'protect-badge', title: 'Kann nie erobert, übertragen, aufgegeben oder zerstört werden.' }, h('span', { class: 'icon', html: icon('shield') }), 'Heimatplanet · dauerhaft geschützt') : null),
+        devBar),
+      localClock,
       h('div', { class: 'overview-facts' },
         fact('Temperatur', `${kelvinToC(p.temperature)} °C`), fact('Gravitation', `${dec(p.gravity, 2)} g`),
         fact('Bewohnbarkeit', `${c.habitability.score} %`), fact('Felder', `${c.fields.used} / ${c.fields.total}`),
@@ -356,10 +379,10 @@ export class GameScreen {
     const tbl = h('table', { class: 'data' }, h('tr', {}, ['', 'Kolonie', 'Koordinate', 'Typ', 'Entwicklung', 'Status'].map((x) => h('th', {}, x))));
     for (const c of this.world.colonies) {
       const img = h('img', { alt: '', width: 40, height: 40 });
-      if (c.id === this.colonyId && this.colony) img.src = planetThumbnail(this.colony.planet, { size: 128, stage: this.colony.development_stage });
+      if (c.id === this.colonyId && this.colony) img.src = planetThumbnail(this.colony.planet, { size: 128, development: devValue(this.colony) });
       tbl.append(h('tr', { style: { cursor: 'pointer' }, onclick: () => navigate(`#/w/${this.worldId}/overview/${c.id}`) },
         h('td', {}, img), h('td', {}, c.name), h('td', { class: 'mono' }, c.coord), h('td', {}, t('planetTypes.' + c.body_type)),
-        h('td', {}, STAGES[c.development_stage]), h('td', {}, c.is_homeworld ? h('span', { class: 'protect-badge' }, 'Heimatplanet') : 'Kolonie')));
+        h('td', {}, stageName(c.development_stage)), h('td', {}, c.is_homeworld ? h('span', { class: 'protect-badge' }, 'Heimatplanet') : 'Kolonie')));
     }
     pad.append(h('div', { class: 'panel' }, h('div', { class: 'panel-body' }, tbl)),
       h('p', { class: 'faint' }, 'Weitere Kolonien werden mit Kolonieschiffen gegründet (Phase 2: Raumfahrt und Kolonisierung).'));
@@ -456,7 +479,7 @@ export class GameScreen {
           b.owner?.colony_id ? h('button', { class: 'btn', onclick: () => navigate(`#/w/${this.worldId}/overview/${b.owner.colony_id}`) }, 'Zur Kolonie') : null));
         if (b.type !== 'asteroid_belt') {
           preview = new PlanetView(pv, { fill: 0.86 });
-          preview.setPlanet(b, { city: cityIntensity(b.owner?.development_stage || 0) });
+          preview.setPlanet(b, { development: b.owner?.development_stage || 0, clock: serverNow, speed: this.world.speed });
           preview.start();
         }
       },
@@ -527,6 +550,7 @@ export class GameScreen {
       h('div', { class: 'grid2' },
         h('div', { class: 'panel' }, h('div', { class: 'panel-head' }, 'Grafik & Oberfläche'), h('div', { class: 'panel-body stack' },
           h('label', { class: 'field' }, h('span', {}, 'Grafikqualität (Planeten-Renderer)'), seg([['low', 'Niedrig'], ['medium', 'Mittel'], ['high', 'Hoch']], gfx.quality, (v) => saveGraphics({ quality: v }))),
+          h('label', { class: 'field' }, h('span', {}, 'Planetenrotation'), seg([['real', 'Echtzeit (Tag/Nacht nach Weltzeit)'], ['fast', 'Zeitraffer']], gfx.rotation, (v) => saveGraphics({ rotation: v }))),
           h('label', { class: 'field' }, h('span', {}, 'UI-Skalierung'), seg([[0.9, '90 %'], [1, '100 %'], [1.1, '110 %'], [1.25, '125 %']], gfx.uiScale, (v) => saveGraphics({ uiScale: v }))),
           h('div', { class: 'faint', style: { fontSize: '0.82rem' } }, 'Unsichtbare 3D-Ansichten werden automatisch pausiert. Vorschaubilder werden im lokalen Asset-Cache gespeichert.'),
           h('button', { class: 'btn small', onclick: () => { Object.keys(localStorage).filter((k) => k.startsWith('aet.thumb.')).forEach((k) => localStorage.removeItem(k)); toast('Vorschau-Cache geleert'); } }, 'Vorschau-Cache leeren'))),

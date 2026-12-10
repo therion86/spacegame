@@ -89,7 +89,10 @@ uniform vec3 cDeep, cShallow, cLow, cMid, cHigh, cPeak, cLava, cAtm;
 uniform vec3 cB1, cB2, cB3, cB4;
 uniform float uBands, uTurb;
 uniform vec4 uStorm;          // lat, lon, size, aktiv
-uniform float uAtm, uCity, uTemp, uTime;
+uniform float uAtm, uTemp, uTime;
+uniform vec4 uSettle[8];      // Siedlungen: Richtung (Objektraum) + Gründungsschwelle
+uniform float uDev;           // Entwicklung 0 (Außenposten) … 1 (Ökumenopolis)
+uniform float uInhabited;     // 1 = von einem Volk bewohnt
 uniform vec3 uSun, uSunColor;
 uniform float uPollution;
 varying vec3 vObj;
@@ -116,6 +119,9 @@ void main(){
   float emissive = 0.0;
   vec3 emissiveColor = vec3(0.0);
   float bump = 0.0;
+  float urban = 0.0;      // bebaute Fläche
+  float roads = 0.0;      // Verkehrswege zwischen den Städten
+  float density = 1.0;    // großräumige Schwankung der Lichtdichte
 
   if (uMode == 1) {
     // ---------------- Gasriese: Bänder, Turbulenz, Sturm
@@ -188,6 +194,43 @@ void main(){
     }
     // Umweltverschmutzung: gräuliche Tönung
     albedo = mix(albedo, albedo * vec3(0.78, 0.74, 0.66), uPollution);
+
+    // Besiedlung: Städte wachsen um ihre Gründungsorte, späte Stufen überziehen das Land
+    if (uInhabited > 0.5) {
+      float altT = clamp((h - uSea) / max(0.05, 1.0 - uSea) * 1.6, 0.0, 1.0);
+      float buildable = (1.0 - water) * (1.0 - ice) * smoothstep(0.9, 0.6, altT);
+      float jit = fbm(p * 11.0 + uOffset * 1.7, 3, 0.55);
+      float reach = 0.0;  // Umland: Felder und Straßen
+      for (int i = 0; i < 8; i++) {
+        vec4 s = uSettle[i];
+        if (uDev < s.w) continue;
+        float g = clamp((uDev - s.w) / 0.45, 0.0, 1.0);
+        float r = (0.03 + 0.19 * g) * (i == 0 ? 1.3 : 1.0);
+        float d = length(p - s.xyz) + jit * r * 0.6;
+        urban = max(urban, smoothstep(r, r * 0.2, d));
+        reach = max(reach, smoothstep(r * 3.4, r, d));
+      }
+      float sprawl = clamp((uDev - 0.5) / 0.5, 0.0, 1.0);
+      float field = fbm(p * 4.5 + uOffset * 0.7, 3, 0.5);
+      urban = max(urban, smoothstep(0.3 - sprawl * 0.75, 0.42 - sprawl * 0.75, field + jit * 0.3) * sprawl);
+      density = 0.45 + 0.55 * smoothstep(-0.35, 0.45, field + jit * 0.6);
+      reach = max(reach, sprawl);
+      urban *= buildable * mix(0.7, 1.0, smoothstep(0.35, 0.0, altT));
+
+      // Tagseite: Felder im Umland (nur bei lebensfreundlichen Temperaturen), Beton, Straßen
+      float hab = step(235.0, uTemp) * step(uTemp, 330.0);
+      float patchN = snoise(p * 75.0 + uOffset * 3.0);
+      vec3 farm = mix(vec3(0.58, 0.52, 0.27), vec3(0.3, 0.42, 0.17), step(0.0, patchN));
+      albedo = mix(albedo, farm, reach * (1.0 - urban) * buildable * hab * 0.4);
+      float blocks = snoise(p * 240.0 + uOffset) * 0.5 + 0.5;
+      vec3 concrete = mix(vec3(0.24, 0.24, 0.25), vec3(0.56, 0.55, 0.52), blocks * density);
+      float streets = smoothstep(0.9, 0.97, 1.0 - abs(snoise(p * 95.0 - uOffset)));
+      concrete *= 1.0 - streets * 0.45;
+      albedo = mix(albedo, concrete, urban * 0.72);
+      float lane = 1.0 - abs(snoise(p * 26.0 + uOffset * 2.3));
+      roads = smoothstep(0.965, 0.992, lane) * reach * buildable * smoothstep(0.18, 0.35, uDev);
+      albedo = mix(albedo, vec3(0.3, 0.3, 0.3), roads * 0.45);
+    }
   }
 
   // ---------------- Bump-Mapping über Oberflächengradienten (Bildschirmableitungen)
@@ -217,14 +260,14 @@ void main(){
     color += cAtm * fres * 0.25 * smoothstep(-0.1, 0.4, NdL);
   }
 
-  // Stadtlichter auf der Nachtseite
+  // Stadtlichter auf der Nachtseite: Natriumorange in jungen Kolonien, weißes LED-Licht später
   float night = 1.0 - smoothstep(-0.12, 0.12, NdL);
-  if (uCity > 0.0 && uMode != 1) {
-    float land = 1.0 - water;
-    float cluster = smoothstep(0.15, 0.55, fbm(p * 5.0 + uOffset * 1.3, 4, 0.5) + uCity * 0.3);
-    float dots = smoothstep(0.45, 0.85, snoise(p * 90.0 + uOffset)) + smoothstep(0.6, 0.9, snoise(p * 180.0 - uOffset)) * 0.6;
-    float lights = land * cluster * dots * uCity;
-    color += vec3(1.0, 0.72, 0.38) * lights * night * 1.4;
+  if (urban + roads > 0.001) {
+    float dots = smoothstep(0.2, 0.8, snoise(p * 140.0 + uOffset)) + smoothstep(0.5, 0.9, snoise(p * 300.0 - uOffset)) * 0.7;
+    float streetsN = smoothstep(0.88, 0.97, 1.0 - abs(snoise(p * 95.0 - uOffset)));
+    float glow = urban * density * (0.12 + dots * 0.7 + streetsN * 0.5) + urban * urban * urban * density * 0.35 + roads * 0.55;
+    vec3 lc = mix(vec3(1.0, 0.64, 0.28), vec3(0.98, 0.9, 0.8), smoothstep(0.35, 0.9, uDev));
+    color += lc * glow * night * (0.95 + uDev * 0.35);
   }
 
   // Emission (Lava, Kristalle)

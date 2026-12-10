@@ -34,7 +34,7 @@ JSON über HTTP. Implementiert in `src/Http/Kernel.php`.
 |---|---|---|
 | GET | `/health` | Status, Version, Schemaversion, Serverzeit |
 | GET | `/session` | Benutzer, `csrf_token`, Serverzeit |
-| GET | `/meta` | Spezies, Ressourcen, Gebäude-Metadaten, Geschwindigkeiten, Schwierigkeiten, Gründungsgrenzwerte |
+| GET | `/meta` | Spezies, Ressourcen, Gebäude-Metadaten, Geschwindigkeiten, Schwierigkeiten, Gründungsgrenzwerte, Namen der Entwicklungsstufen (`development_stages`) |
 | POST | `/auth/register`, `/auth/login`, `/auth/logout` | Passwortkonten (Mehrspieler-Vorbereitung) |
 
 ### Spielstände
@@ -60,7 +60,7 @@ JSON über HTTP. Implementiert in `src/Http/Kernel.php`.
 ### Kolonien und Gebäude
 | Methode | Pfad | Beschreibung |
 |---|---|---|
-| GET | `/colonies/{id}` (Alias `/planets/{id}`) | Bestände (projiziert auf jetzt), Raten, Lager, Energie, Stufen, Warteschlange, Planet |
+| GET | `/colonies/{id}` (Alias `/planets/{id}`) | Bestände (projiziert auf jetzt), Raten, Lager, Energie, Stufen, Warteschlange, Planet, Entwicklung (`development`: `stage`, stetiger `value` 1,0–8,0, `name`, `total_levels`, `next_stage`, `next_stage_levels`) |
 | GET | `/colonies/{id}/buildings` | Katalog mit Kosten, Dauer, Wirkung der nächsten Stufe, Voraussetzungen |
 | POST | `/build-orders` | `colony_id`, `building_id` → 201 Auftrag |
 | DELETE | `/build-orders/{id}` | Letzten Auftrag stornieren (100 % bzw. 75 % Erstattung) |

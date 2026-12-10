@@ -6,6 +6,7 @@ namespace Aeternis\Buildings;
 
 use Aeternis\Application\Notifier;
 use Aeternis\Domain\Colony\ColonyService;
+use Aeternis\Domain\Colony\Development;
 use Aeternis\Domain\GameException;
 use Aeternis\Economy\ResourceLedger;
 use Aeternis\Economy\Units;
@@ -37,6 +38,7 @@ final class BuildQueueService implements EventHandler
         private readonly ResourceLedger $ledger,
         private readonly EventQueue $events,
         private readonly Notifier $notifier,
+        private readonly Development $development,
     ) {
     }
 
@@ -259,11 +261,23 @@ final class BuildQueueService implements EventHandler
         );
         $this->db->execute("UPDATE build_orders SET status = 'completed', completed_at = ? WHERE id = ?", [$at, $orderId]);
 
+        $previousStage = (int) $this->db->fetchValue('SELECT development_stage FROM colonies WHERE id = ?', [$colonyId]);
         $levels = $this->colonies->levels($colonyId, false);
-        $stage = self::developmentStage(array_sum($levels));
+        $stage = $this->development->stage(array_sum($levels));
         $this->db->execute('UPDATE colonies SET development_stage = ? WHERE id = ?', [$stage, $colonyId]);
 
         $row = $this->colonies->row($colonyId);
+        if ($stage > $previousStage) {
+            $this->notifier->notify(
+                (int) $row['world_id'],
+                (int) $row['empire_id'],
+                'colony',
+                sprintf('%s wächst: %s', $row['name'], $this->development->name($stage)),
+                sprintf('Entwicklungsstufe %d erreicht. Neue Siedlungen entstehen, die Städte leuchten heller.', $stage),
+                $at,
+                ['colony_id' => $colonyId, 'stage' => $stage],
+            );
+        }
         $name = $this->content->building((string) $order['building_id'])['name'];
         $this->notifier->notify(
             (int) $row['world_id'],
@@ -275,19 +289,5 @@ final class BuildQueueService implements EventHandler
             ['colony_id' => $colonyId, 'building_id' => $order['building_id'], 'level' => (int) $order['target_level']],
         );
         return ['colony_id' => $colonyId, 'building_id' => $order['building_id'], 'level' => (int) $order['target_level']];
-    }
-
-    /**
-     * Sichtbare Entwicklungsstufe 1–8 (Phase 1: aus der Summe aller Gebäudestufen;
-     * ab Phase 4 zusätzlich aus der Bevölkerung).
-     */
-    public static function developmentStage(int $totalLevels): int
-    {
-        foreach ([[300, 8], [200, 7], [130, 6], [80, 5], [45, 4], [22, 3], [10, 2]] as [$min, $stage]) {
-            if ($totalLevels >= $min) {
-                return $stage;
-            }
-        }
-        return 1;
     }
 }

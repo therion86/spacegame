@@ -8,6 +8,7 @@ use Aeternis\Buildings\BuildingRules;
 use Aeternis\Buildings\BuildQueueService;
 use Aeternis\Domain\Colony\ColonyOwnershipService;
 use Aeternis\Domain\Colony\ColonyService;
+use Aeternis\Domain\Colony\Development;
 use Aeternis\Domain\Homeworld\HomeworldGuard;
 use Aeternis\Economy\ProductionModel;
 use Aeternis\Economy\ResourceLedger;
@@ -28,7 +29,7 @@ use Aeternis\Universe\UniverseGenerator;
  */
 final class App
 {
-    public const VERSION = '0.1.0';
+    public const VERSION = '0.2.0';
 
     public readonly string $root;
     public readonly Database $db;
@@ -40,6 +41,7 @@ final class App
     public readonly ResourceLedger $ledger;
     public readonly BuildingRules $buildingRules;
     public readonly ColonyService $colonies;
+    public readonly Development $development;
     public readonly EventQueue $events;
     public readonly EventProcessor $processor;
     public readonly Notifier $notifier;
@@ -67,11 +69,12 @@ final class App
         $this->settlement = new Settlement($this->production, (int) $this->content->balance('simulation')['max_settlement_segments']);
         $this->ledger = new ResourceLedger($this->db);
         $this->buildingRules = new BuildingRules($this->content);
-        $this->colonies = new ColonyService($this->db, $this->content, $this->universe, $this->production, $this->settlement, $this->ledger, $this->buildingRules);
+        $this->development = new Development($this->content);
+        $this->colonies = new ColonyService($this->db, $this->content, $this->universe, $this->production, $this->settlement, $this->ledger, $this->buildingRules, $this->development);
         $this->events = new EventQueue($this->db);
         $this->processor = new EventProcessor($this->db, $this->clock);
         $this->notifier = new Notifier($this->db);
-        $this->buildQueue = new BuildQueueService($this->db, $this->content, $this->colonies, $this->buildingRules, $this->ledger, $this->events, $this->notifier);
+        $this->buildQueue = new BuildQueueService($this->db, $this->content, $this->colonies, $this->buildingRules, $this->ledger, $this->events, $this->notifier, $this->development);
         $this->processor->register(BuildQueueService::EVENT, $this->buildQueue);
         $this->homeworldGuard = new HomeworldGuard($this->content);
         $this->ownership = new ColonyOwnershipService($this->db, $this->homeworldGuard);

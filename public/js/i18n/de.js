@@ -17,7 +17,7 @@ export default {
   difficulty: { easy: 'Leicht', normal: 'Normal', hard: 'Schwer', brutal: 'Brutal' },
   categories: {
     all: 'Alle', extraction: 'Rohstoffgewinnung', energy: 'Energie', industry: 'Industrie', population: 'Bevölkerung',
-    research: 'Forschung', logistics: 'Logistik', development: 'Planetare Entwicklung', military: 'Militär',
+    research: 'Forschung', logistics: 'Logistik', development: 'Planetare Entwicklung', military: 'Militär', colony: 'Kolonie', construction: 'Bau', system: 'System',
   },
   modifiers: {
     research_output: 'Forschung', trade_net: 'Netto-Handelsertrag', colonization_speed: 'Kolonisierungstempo', weapon_strength: 'Waffenstärke',

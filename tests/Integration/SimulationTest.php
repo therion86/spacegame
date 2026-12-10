@@ -102,6 +102,24 @@ final class SimulationTest extends GameTestCase
         self::assertSame(1, (int) $this->app->db->fetchValue("SELECT COUNT(*) FROM notifications WHERE category = 'construction'"));
     }
 
+    public function testStageUpCreatesNotificationAndViewShowsDevelopment(): void
+    {
+        $f = $this->foundedWorld();
+        $view = $this->app->colonies->view($f['colony_id'], self::T0);
+        self::assertSame(1, $view['development']['stage']);
+        self::assertEqualsWithDelta(1.5, $view['development']['value'], 1e-9); // 5 Startstufen von 10
+        // Fünf weitere Ausbauten → 10 Gebäudestufen → Entwicklungsstufe 2
+        $this->app->ledger->credit((int) $f['world']['id'], 'colony', $f['colony_id'], ['metal' => 50_000_000, 'crystals' => 50_000_000], 'test', null, null, self::T0);
+        foreach (['metal_mine', 'crystal_mine', 'solar_plant', 'water_extractor', 'warehouse'] as $b) {
+            $this->app->buildQueue->enqueue($f['colony_id'], $b, self::T0);
+        }
+        $this->clock->advance(24 * 3_600_000);
+        self::assertSame(5, $this->app->processor->processDue((int) $f['world']['id'])['processed']);
+        self::assertSame(2, (int) $this->app->db->fetchValue('SELECT development_stage FROM colonies WHERE id = ?', [$f['colony_id']]));
+        self::assertSame(1, (int) $this->app->db->fetchValue("SELECT COUNT(*) FROM notifications WHERE category = 'colony'"));
+        self::assertSame(2.0, $this->app->colonies->view($f['colony_id'], self::T0 + 24 * 3_600_000)['development']['value']);
+    }
+
     public function testOfflineAndOnlineProduceSameResult(): void
     {
         // Gleiche Ausgangslage in zwei Welten; eine wird stündlich abgerechnet, die andere einmal nach 48 h.

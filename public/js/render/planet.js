@@ -4,9 +4,14 @@
 import * as THREE from 'three';
 import { PLANET_VERT, PLANET_FRAG, CLOUD_FRAG, ATMO_VERT, ATMO_FRAG, RING_VERT, RING_FRAG } from './shaders.js';
 import { graphics } from '../core/settings.js';
+import { settlementsFor, devFraction, MAX_SETTLEMENTS } from './settlements.js';
 
 const col = (hex, fallback = '#888888') => new THREE.Color(hex || fallback);
-const SUN_DIR = new THREE.Vector3(-1.0, 0.25, 0.65).normalize();
+/** Sonnenrichtung relativ zur Kamera (Licht kommt von links vorne). */
+export const SUN_DIR = new THREE.Vector3(-1.0, 0.25, 0.45).normalize();
+/** Seitlicheres Licht für Vorschaubilder bewohnter Planeten: Tag- und Nachtseite gleichzeitig sichtbar. */
+const THUMB_SUN = new THREE.Vector3(-1.0, 0.22, 0.28).normalize();
+const TAU = Math.PI * 2;
 
 function qualityParams() {
   const q = graphics().quality;
@@ -17,13 +22,15 @@ function qualityParams() {
   }[q] || { seg: 128, oct: 5, pr: 1.5 };
 }
 
-/** Entwicklungsstufe → Intensität der Stadtlichter (0..1). */
-export function cityIntensity(stage) {
-  if (!stage) return 0;
-  return Math.min(1, 0.12 + (stage - 1) * 0.13);
+/** Deterministischer Startwinkel der Rotation (gleicher Planet → gleiche Ortszeit). */
+function spinPhase(dna) {
+  return (((dna.seed ?? 0) * 0.6180339887) % 1) * TAU;
 }
 
-/** Baut die Szene-Objekte eines Planeten aus der DNA. */
+/**
+ * Baut die Szene-Objekte eines Planeten aus der DNA.
+ * opts.development: Entwicklungswert der Kolonie (1,0 … 8,0, 0 = unbewohnt).
+ */
 export function buildPlanetGroup(dna, opts = {}) {
   const v = dna.visual || {};
   const q = opts.quality || qualityParams();
@@ -50,7 +57,9 @@ export function buildPlanetGroup(dna, opts = {}) {
     uBands: { value: v.bands || 12 }, uTurb: { value: v.turbulence || 0.5 },
     uStorm: { value: v.storm ? new THREE.Vector4(v.storm.lat * 1.2, v.storm.lon, v.storm.size, 1) : new THREE.Vector4(0, 0, 0.1, 0) },
     uAtm: { value: mode === 1 ? 0.6 : (v.atmosphere_strength ?? 0.4) },
-    uCity: { value: opts.city ?? 0 },
+    uSettle: { value: settleUniform(dna) },
+    uDev: { value: devFraction(opts.development) },
+    uInhabited: { value: (opts.development ?? 0) >= 1 ? 1 : 0 },
     uTemp: { value: dna.temperature ?? 280 },
     uTime: { value: 0 },
     uSun: { value: SUN_DIR.clone() },
@@ -105,25 +114,125 @@ export function buildPlanetGroup(dna, opts = {}) {
     group.add(ring);
   }
 
+  // Orbitale Infrastruktur: Satelliten ab Stufe 3, ein Orbitalring ab Stufe 7
+  const dev = uniforms.uDev.value;
+  const inhabited = uniforms.uInhabited.value > 0 && mode !== 1;
+  const orbit = inhabited ? buildOrbitals(dna, dev) : null;
+  if (orbit) group.add(orbit.group);
+
   // Achsneigung
   const tilt = THREE.MathUtils.degToRad(Math.min(dna.axial_tilt ?? 15, 40));
   group.rotation.z = tilt * 0.6;
 
-  const rotSpeed = (2 * Math.PI) / Math.max(8, dna.rotation_hours || 24) / 40; // Darstellung: stark beschleunigt
+  const rotSpeed = TAU / Math.max(8, dna.rotation_hours || 24) / 40; // Zeitraffer-Darstellung
+  const phase = spinPhase(dna);
+  const capital = inhabited ? settlementsFor(dna)[0] || null : null;
+  const tmp = { cap: new THREE.Vector3(), axis: new THREE.Vector3(), sun: new THREE.Vector3(), a: new THREE.Vector3(), b: new THREE.Vector3() };
   return {
-    group, surface, clouds, atmo, ring, uniforms,
-    update(t) {
+    group, surface, clouds, atmo, ring, uniforms, capital,
+    extent: orbit?.extent ?? 1.06,
+    /** Rotationsperiode in Weltzeit-Millisekunden. */
+    periodMs: Math.max(1, dna.rotation_hours || 24) * 3_600_000,
+    phase,
+    /**
+     * @param {number} t Sekunden seit Start (Wolkendrift, Satelliten)
+     * @param {number|undefined} spin Rotationswinkel (Echtzeitmodus); ohne Angabe Zeitraffer
+     */
+    update(t, spin) {
       uniforms.uTime.value = t;
-      surface.rotation.y = t * rotSpeed;
+      const angle = spin ?? t * rotSpeed;
+      surface.rotation.y = angle;
       if (clouds) {
-        clouds.rotation.y = t * rotSpeed * 1.25;
+        clouds.rotation.y = spin === undefined ? t * rotSpeed * 1.25 : angle + t * 0.004;
         clouds.material.uniforms.uTime.value = t;
       }
+      orbit?.update(t);
       if (ring) ring.material.uniforms.uPlanetPos.value.setFromMatrixPosition(group.matrixWorld);
+    },
+    /**
+     * Ortszeit der Hauptstadt aus dem Stundenwinkel zwischen Sonne und Hauptstadt
+     * um die geneigte Rotationsachse. sunLocal: Sonnenrichtung im Bezugssystem der Gruppe.
+     * @returns {{hours: number, daylight: number}|null} daylight: −1 (Mitternacht) … 1 (Mittag)
+     */
+    localTime(sunLocal = SUN_DIR) {
+      if (!capital) return null;
+      const { cap, axis, sun, a, b } = tmp;
+      cap.set(capital[0], capital[1], capital[2]).applyAxisAngle(axis.set(0, 1, 0), surface.rotation.y).applyQuaternion(group.quaternion);
+      axis.set(0, 1, 0).applyQuaternion(group.quaternion);
+      sun.copy(sunLocal).normalize();
+      a.copy(sun).addScaledVector(axis, -sun.dot(axis));
+      b.copy(cap).addScaledVector(axis, -cap.dot(axis));
+      const phi = Math.atan2(axis.dot(a.clone().cross(b)), a.dot(b));
+      const hours = (((12 + (phi / TAU) * 24) % 24) + 24) % 24;
+      return { hours, daylight: cap.dot(sun) };
+    },
+    /** Rotationswinkel, bei dem die Hauptstadt der Kamera (+z) zugewandt kurz hinter der Abendgrenze liegt. */
+    showcaseSpin() {
+      if (!capital) return 3 * rotSpeed;
+      return -Math.atan2(capital[0], capital[2]) + 0.45;
     },
     dispose() {
       group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
     },
+  };
+}
+
+function settleUniform(dna) {
+  const list = settlementsFor(dna);
+  const out = [];
+  for (let i = 0; i < MAX_SETTLEMENTS; i++) {
+    const s = list[i];
+    out.push(s ? new THREE.Vector4(s[0], s[1], s[2], s[3]) : new THREE.Vector4(0, 1, 0, 9)); // 9 = nie gegründet
+  }
+  return out;
+}
+
+function seeded(seed) {
+  let s = (seed >>> 0) || 1;
+  return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+}
+
+/** Satelliten (mehrere Bahnebenen) und ab Stufe 7 ein Orbitalring mit Positionslichtern. */
+function buildOrbitals(dna, dev) {
+  const count = Math.round(Math.max(0, Math.min(1, (dev - 0.25) / 0.75)) * 140);
+  const hasRing = dev >= 6 / 7 - 1e-6;
+  if (count === 0 && !hasRing) return null;
+  const group = new THREE.Group();
+  const rnd = seeded((dna.seed ?? 7) ^ 0x5a17e);
+  const planes = [];
+  const shells = Math.min(4, 1 + Math.floor(count / 30));
+  for (let k = 0; k < shells; k++) {
+    const n = Math.ceil(count / shells);
+    const pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const a = rnd() * TAU, r = 1.07 + rnd() * 0.13;
+      pos.set([Math.cos(a) * r, (rnd() - 0.5) * 0.012, Math.sin(a) * r], i * 3);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xe6eeff, size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0.85, depthWrite: false }));
+    const plane = new THREE.Group();
+    plane.rotation.set((rnd() - 0.5) * 1.6, rnd() * TAU, (rnd() - 0.5) * 0.8);
+    plane.add(pts);
+    group.add(plane);
+    planes.push({ obj: pts, speed: 0.05 + rnd() * 0.08 });
+  }
+  let extent = 1.06;
+  if (hasRing) {
+    const R = 1.26;
+    const ringMesh = new THREE.Mesh(new THREE.TorusGeometry(R, 0.006, 6, 220), new THREE.MeshBasicMaterial({ color: 0x8c96a3, transparent: true, opacity: 0.9 }));
+    ringMesh.rotation.x = Math.PI / 2;
+    group.add(ringMesh);
+    const n = 90, pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { const a = (i / n) * TAU; pos.set([Math.cos(a) * R, 0, Math.sin(a) * R], i * 3); }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    group.add(new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffc97a, size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0.95, depthWrite: false })));
+    extent = R + 0.02;
+  }
+  return {
+    group, extent,
+    update(t) { for (const p of planes) p.obj.rotation.y = t * p.speed; },
   };
 }
 
@@ -186,6 +295,12 @@ export class PlanetView {
     }, { passive: false });
   }
 
+  /**
+   * @param {object} dna
+   * @param {{development?: number, spin?: 'real'|'fast', clock?: () => number, speed?: number}} opts
+   *   spin 'real': Rotation folgt der Weltzeit (clock, ms) – Tag und Nacht entsprechen der Ortszeit.
+   *   spin 'fast': beschleunigte Schaudarstellung. Standard aus den Grafikeinstellungen.
+   */
   setPlanet(dna, opts = {}) {
     if (this.planet) {
       this.pivot.remove(this.planet.group);
@@ -193,8 +308,23 @@ export class PlanetView {
     }
     this.planet = buildPlanetGroup(dna, opts);
     this.pivot.add(this.planet.group);
-    this.boundRadius = dna.ring ? Math.max(1.06, dna.ring.outer * 0.92) : 1.06;
+    this.spinMode = opts.spin || graphics().rotation || 'real';
+    this.clock = opts.clock || (() => Date.now());
+    this.speed = Math.max(1, opts.speed || 1);
+    this.boundRadius = Math.max(this.planet.extent, dna.ring ? dna.ring.outer * 0.92 : 1.06);
     this.fitCamera();
+  }
+
+  /** Aktueller Rotationswinkel im Echtzeitmodus (undefined = Zeitraffer). */
+  _spin() {
+    if (this.spinMode !== 'real' || !this.planet) return undefined;
+    const period = this.planet.periodMs / this.speed;
+    return this.planet.phase + ((this.clock() % period) / period) * TAU;
+  }
+
+  /** Ortszeit der Hauptstadt ({hours, daylight}) oder null bei unbewohnten Planeten. */
+  localTime() {
+    return this.planet?.localTime(SUN_DIR) ?? null;
   }
 
   /** Kameraabstand so wählen, dass der Planet vollständig und formatfüllend sichtbar ist. */
@@ -232,7 +362,11 @@ export class PlanetView {
     this.pivot.rotation.y = this.rot.y;
     this.camera.position.set(this.offsetX * this.distance * 0.25, 0, this.distance);
     this.camera.lookAt(this.offsetX * this.distance * 0.25, 0, 0);
-    this.planet?.update(t);
+    if (this.planet) {
+      // Die Sonne dreht mit: Ziehen ändert den Blickwinkel, nicht die Tageszeit.
+      this.planet.uniforms.uSun.value.copy(SUN_DIR).applyQuaternion(this.pivot.quaternion);
+      this.planet.update(t, this._spin());
+    }
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -253,19 +387,21 @@ let thumbRenderer = null;
 let thumbScene = null;
 let thumbCamera = null;
 const memCache = new Map();
-const THUMB_VERSION = 5;
+const THUMB_VERSION = 6;
 
-function thumbKey(dna, stage, size) {
-  return `aet.thumb.${THUMB_VERSION}.${dna.seed}.${dna.type}.${stage || 0}.${size}`;
+function thumbKey(dna, dev, size) {
+  return `aet.thumb.${THUMB_VERSION}.${dna.seed}.${dna.type}.${dev}.${size}`;
 }
 
 /**
  * Rendert ein statisches Vorschaubild (Data-URL) mit einer gemeinsam genutzten WebGL-Instanz
  * und speichert es im Asset-Cache (Speicher + localStorage).
+ * development: Entwicklungswert (1,0 … 8,0); bewohnte Planeten zeigen die Hauptstadt an der Abendgrenze.
  */
-export function planetThumbnail(dna, { size = 96, stage = 0 } = {}) {
+export function planetThumbnail(dna, { size = 96, development = 0 } = {}) {
   if (dna.type === 'asteroid_belt') return beltThumb(size);
-  const key = thumbKey(dna, stage, size);
+  const dev = development >= 1 ? Math.round(development * 10) / 10 : 0; // 0,1-Schritte begrenzen den Cache
+  const key = thumbKey(dna, dev, size);
   if (memCache.has(key)) return memCache.get(key);
   try {
     const stored = localStorage.getItem(key);
@@ -282,12 +418,14 @@ export function planetThumbnail(dna, { size = 96, stage = 0 } = {}) {
   const hasRing = !!dna.ring;
   thumbCamera.position.set(0, 0, hasRing ? 4.6 + dna.ring.outer * 0.9 : 4.1);
   thumbCamera.lookAt(0, 0, 0);
-  const p = buildPlanetGroup(dna, { quality: { seg: 64, oct: 5, pr: 1 }, city: cityIntensity(stage) });
+  const p = buildPlanetGroup(dna, { quality: { seg: 64, oct: 5, pr: 1 }, development: dev });
   p.group.rotation.x = 0.15;
   thumbScene.add(p.group);
-  p.update(3);
+  if (p.capital) p.uniforms.uSun.value.copy(THUMB_SUN);
+  const spin = p.showcaseSpin();
+  p.update(3, spin);
   p.group.updateMatrixWorld(true);
-  p.update(3);
+  p.update(3, spin);
   thumbRenderer.render(thumbScene, thumbCamera);
   const url = thumbRenderer.domElement.toDataURL('image/webp', 0.85);
   thumbScene.remove(p.group);

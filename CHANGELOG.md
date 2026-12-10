@@ -2,6 +2,28 @@
 
 Alle nennenswerten Änderungen. Format angelehnt an „Keep a Changelog“, Versionierung nach SemVer.
 
+## [0.2.0] – 2026-12-10
+
+Lebende Planeten: Die Welten verändern sich sichtbar mit der Entwicklung ihrer Völker, und Tag und Nacht folgen der Weltzeit.
+
+### Hinzugefügt
+- Entwicklungsstufen datengetrieben in `config/balance/balance.php` (`development`), ausgewertet von `Domain\Colony\Development`. Die Kolonieansicht liefert einen stetigen Entwicklungswert (1,0–8,0) und die nächste Schwelle, `/meta` die Stufennamen.
+- Meldung (Kategorie `colony`) beim Aufstieg in eine neue Entwicklungsstufe.
+- Planetenrenderer:
+  - Bis zu 8 deterministische Siedlungsorte, immer auf Land: Das Landrauschen des Shaders wird in `render/settlements.js` nachgerechnet.
+  - Städte wachsen um ihre Gründungsorte; späte Stufen überziehen das Land mit Bebauung.
+  - Tagseite: Beton, Straßenraster, Felder, Verkehrswege.
+  - Nachtseite: Stadtlichter von Natriumorange bis LED-Weiß.
+  - Satelliten ab Stufe 3, Orbitalring ab Stufe 7.
+- Tag und Nacht in Weltzeit (Einstellung „Planetenrotation“: Echtzeit oder Zeitraffer). Die Sonne dreht beim Ziehen mit.
+- Übersicht: Ortszeit der Hauptstadt mit Tag-, Dämmerungs- und Nachtanzeige sowie ein Fortschrittsbalken zur nächsten Entwicklungsstufe.
+- Vorschaubilder bewohnter Planeten zeigen die Hauptstadt an der Abendgrenze (`THUMB_VERSION` 6).
+
+### Geändert
+- Sonnenrichtung etwas seitlicher, damit die Nachtseite in allen Ansichten sichtbar ist.
+- Stufennamen im Frontend kommen aus `/meta` statt aus einer festen Liste; Stufe 8 heißt jetzt korrekt „Ökumenopolis“.
+- `cityIntensity()` entfällt; Renderer-Optionen nehmen `development` (Entwicklungswert).
+
 ## [0.1.0] – 2026-12-09
 
 Erste lauffähige Version: Phase 0 (technische Grundlage) und Phase 1 (spielbares Fundament).

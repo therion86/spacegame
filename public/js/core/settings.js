@@ -1,6 +1,6 @@
 // Lokale Darstellungseinstellungen (nur Komfort – kein Spielzustand im Browser).
 const KEY = 'aeternis.settings';
-const defaults = { quality: 'medium', uiScale: 1, reduceMotion: false };
+const defaults = { quality: 'medium', uiScale: 1, reduceMotion: false, rotation: 'real' };
 let current = null;
 
 export function graphics() {
