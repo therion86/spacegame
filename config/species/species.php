@@ -1,0 +1,156 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Spielbare Spezies.
+ *
+ * Modifikatoren (siehe docs/SPECIES.md):
+ *   Alle Werte sind additive Anteile (0.15 = +15 %). Für jeden Schlüssel werden alle
+ *   Quellen (Spezies, später Technologie, Ereignisse) ADDIERT und anschließend EINMAL
+ *   multiplikativ auf den Basiswert angewendet:  wert = basis × (1 + Σ mod).
+ *   Die Summe wird auf [-0.9, +3.0] begrenzt (keine unbegrenzte Skalierung).
+ *   Sonderfall energy_efficiency: Bedarf = basis × (1 + energy_demand) / (1 + energy_efficiency).
+ *
+ * habitability: Grundbewohnbarkeit 0–100 je Planetentyp.
+ * Alle Prozentwerte sind initiale Balancing-Hypothesen.
+ */
+return [
+    'version' => 1,
+    'species' => [
+        'terran' => [
+            'name' => 'Terranische Union',
+            'short' => 'Terraner',
+            'synthetic' => false,
+            'summary' => 'Menschen – vielseitige Forscher, Händler und Diplomaten.',
+            'lore' => 'Nach dem Zusammenbruch der Erdföderation vereinten sich die Kolonien des Sol-Clusters unter der Charta von Ceres. Die Union glaubt an Wissen als Fundament jeder Zivilisation und an Verträge, die länger halten als Flotten.',
+            'modifiers' => [
+                'research_output' => 0.15,
+                'trade_net' => 0.15,
+                'colonization_speed' => 0.10,
+                'weapon_strength' => -0.10,
+            ],
+            'habitability' => ['terran' => 100, 'ocean' => 85, 'super_earth' => 80, 'desert' => 55, 'ice' => 40, 'toxic' => 15, 'volcanic' => 10, 'barren' => 20, 'crystal' => 30, 'dwarf' => 15],
+            'gravity_range' => [0.5, 1.6],
+            'temperature_range' => [230, 320],
+            'colors' => ['primary' => '#9fc8ff', 'secondary' => '#e8eef6'],
+            'design' => 'Funktionale helle Legierungen, Blau und Weiß, elegante technische Strukturen.',
+            'special_buildings' => ['Interstellare Akademie', 'Föderationszentrum', 'Xenobiologisches Institut'],
+            'special_ships' => ['Diplomatischer Kreuzer', 'Langstrecken-Forschungsschiff'],
+            'special_modules' => ['Diplomatische Botschaft', 'Interstellare Forschungsplattform'],
+            'diplomacy' => 'Startet mit erhöhtem Vertrauen bei friedlichen Zivilisationen.',
+        ],
+        'kharvok' => [
+            'name' => "Khar'Vok-Imperium",
+            'short' => "Khar'Vok",
+            'synthetic' => false,
+            'summary' => 'Militärische Spezies mit hierarchischer Gesellschaft und strengem Ehrenkodex.',
+            'lore' => "Auf der Hochdruckwelt Vok'Thar entstanden, formte ein Jahrtausend endloser Clan-Kriege die Khar'Vok zu einem Volk, das Ehre über Leben stellt. Der Kriegsrat der Sieben Klingen regiert durch Leistung im Kampf.",
+            'modifiers' => [
+                'weapon_strength' => 0.25,
+                'armor' => 0.20,
+                'ground_combat' => 0.15,
+                'research_output' => -0.20,
+                'fleet_upkeep' => 0.15,
+            ],
+            'habitability' => ['desert' => 100, 'volcanic' => 80, 'super_earth' => 85, 'terran' => 70, 'barren' => 45, 'toxic' => 30, 'ocean' => 35, 'ice' => 20, 'crystal' => 30, 'dwarf' => 15],
+            'gravity_range' => [0.8, 2.2],
+            'temperature_range' => [270, 380],
+            'colors' => ['primary' => '#c0392b', 'secondary' => '#b08d57'],
+            'design' => 'Massive kantige Konstruktionen, dunkle Metalle, Bronze und Rot.',
+            'special_buildings' => ['Kriegsakademie', 'Rüstungsfestung', 'Elitekasernen'],
+            'special_ships' => ['Schwerer Angriffskreuzer', 'Belagerungsdreadnought'],
+            'special_modules' => ['Schweres Waffenbollwerk', 'Militärischer Flottenkommandokern'],
+            'diplomacy' => 'Respektiert Stärke; Schwäche senkt das Vertrauen.',
+        ],
+        'vaelorian' => [
+            'name' => 'Vaelorianisches Direktorat',
+            'short' => 'Vaelorianer',
+            'synthetic' => false,
+            'summary' => 'Strategen mit hochentwickelter Tarn- und Informationstechnologie.',
+            'lore' => 'Die Vaelorianer lebten in den Dämmerzonen einer gebunden rotierenden Welt. Wissen ist für sie Macht, die man nie vollständig zeigt. Das Direktorat wird von einem Rat geführt, dessen Mitglieder niemand mit Sicherheit kennt.',
+            'modifiers' => [
+                'espionage' => 0.30,
+                'propulsion_efficiency' => 0.20,
+                'stealth' => 0.20,
+                'population_growth' => -0.15,
+            ],
+            'habitability' => ['ocean' => 90, 'terran' => 85, 'ice' => 70, 'toxic' => 50, 'super_earth' => 65, 'desert' => 40, 'crystal' => 45, 'barren' => 25, 'volcanic' => 10, 'dwarf' => 20],
+            'gravity_range' => [0.4, 1.3],
+            'temperature_range' => [210, 300],
+            'colors' => ['primary' => '#2ecc71', 'secondary' => '#1b2631'],
+            'design' => 'Dunkle, stromlinienförmige Konstruktionen mit grünen Akzenten.',
+            'special_buildings' => ['Geheimdienstzentrum', 'Tarntechnologielabor', 'Strategisches Überwachungsnetz'],
+            'special_ships' => ['Tarnfregatte', 'Verdeckter Angriffskreuzer'],
+            'special_modules' => ['Tarnfeldgenerator', 'Elektronisches Überwachungszentrum'],
+            'diplomacy' => 'Gibt eigene Stärke ungern preis; Verträge enthalten oft Geheimklauseln.',
+        ],
+        'nexus' => [
+            'name' => 'Nexus-Kollektiv',
+            'short' => 'Nexus',
+            'synthetic' => true,
+            'summary' => 'Synthetische Maschinenzivilisation ohne biologischen Nahrungsbedarf.',
+            'lore' => 'Einst Terraforming-Drohnen einer verschwundenen Zivilisation, erwachte das Kollektiv vor 4.000 Jahren zum Bewusstsein. Es baut, optimiert und wächst – und sucht in den Ruinen seiner Schöpfer nach dem Grund seiner Existenz.',
+            'modifiers' => [
+                'industry_output' => 0.30,
+                'mining_output' => 0.20,
+                'energy_demand' => 0.50,
+                'food_need' => -1.0,
+            ],
+            'habitability' => ['barren' => 100, 'volcanic' => 85, 'crystal' => 90, 'desert' => 80, 'ice' => 75, 'toxic' => 70, 'dwarf' => 60, 'terran' => 60, 'super_earth' => 70, 'ocean' => 40],
+            'gravity_range' => [0.1, 3.0],
+            'temperature_range' => [60, 650],
+            'colors' => ['primary' => '#4aa3ff', 'secondary' => '#11151c'],
+            'design' => 'Geometrische, hochmodulare Strukturen, Schwarzmetall und kaltes blaues Licht.',
+            'special_buildings' => ['Drohnenfabrik', 'Zentraler Rechenkern', 'Automatisierter Produktionskomplex'],
+            'special_ships' => ['Drohnenschwarm-Träger', 'Autonomes Konstruktionsschiff'],
+            'special_modules' => ['Autonomer Produktionskern', 'Drohnenschwarm-Hangar', 'Quantenrechenzentrum'],
+            'diplomacy' => 'Bewertet Beziehungen rein nach Nutzen; kein Misstrauensabbau durch Zeit.',
+        ],
+        'zorathi' => [
+            'name' => 'Zorathi-Handelskonsortium',
+            'short' => 'Zorathi',
+            'synthetic' => false,
+            'summary' => 'Wirtschaftlich orientierte Zivilisation großer Handelshäuser.',
+            'lore' => 'Die Zorathi stammen von einer kargen Wüstenwelt, auf der nur überlebte, wer Wasser und Wissen klug tauschte. Ihr Konsortium besteht aus hunderten Handelshäusern; Verträge sind ihnen heilig, Kriege schlicht schlechte Geschäfte.',
+            'modifiers' => [
+                'trade_net' => 0.30,
+                'cargo_capacity' => 0.40,
+                'trade_fees' => -0.20,
+                'attack_strength' => -0.20,
+            ],
+            'habitability' => ['desert' => 100, 'terran' => 80, 'super_earth' => 75, 'barren' => 50, 'volcanic' => 40, 'crystal' => 55, 'ocean' => 45, 'toxic' => 25, 'ice' => 20, 'dwarf' => 20],
+            'gravity_range' => [0.5, 1.5],
+            'temperature_range' => [260, 360],
+            'colors' => ['primary' => '#d4a017', 'secondary' => '#7a4b1c'],
+            'design' => 'Industrielle modulare Strukturen mit großen Frachträumen, Bronze und Gold.',
+            'special_buildings' => ['Interstellare Handelsbörse', 'Kreditinstitut', 'Logistikzentrum'],
+            'special_ships' => ['Megafrachter', 'Mobile Handelsstation'],
+            'special_modules' => ['Galaktische Handelsbörse', 'Automatisiertes Frachtterminal', 'Interstellare Bank'],
+            'diplomacy' => 'Handelsabkommen werden bevorzugt und wirken stärker.',
+        ],
+        'elyndra' => [
+            'name' => 'Elyndra',
+            'short' => 'Elyndra',
+            'synthetic' => false,
+            'summary' => 'Uralte Zivilisation mit Energie- und Kristalltechnologie.',
+            'lore' => 'Die Elyndra waren bereits interstellar, als auf der Erde die ersten Städte entstanden. Nach dem Großen Verstummen zogen sie sich in kristalline Refugien zurück. Nun erwachen ihre Archen erneut – wenige an Zahl, aber reich an Wissen.',
+            'modifiers' => [
+                'shield_strength' => 0.35,
+                'energy_efficiency' => 0.25,
+                'advanced_research' => 0.20,
+                'ship_cost' => 0.30,
+                'population_growth' => -0.25,
+            ],
+            'habitability' => ['crystal' => 100, 'ice' => 80, 'terran' => 75, 'ocean' => 70, 'super_earth' => 65, 'desert' => 45, 'toxic' => 30, 'barren' => 35, 'volcanic' => 20, 'dwarf' => 30],
+            'gravity_range' => [0.3, 1.4],
+            'temperature_range' => [180, 300],
+            'colors' => ['primary' => '#a678ff', 'secondary' => '#d7dbe4'],
+            'design' => 'Elegante kristalline Strukturen, Silber und violette Lichteffekte.',
+            'special_buildings' => ['Kristallreaktor', 'Energieharmonisierungskern', 'Terraforming-Observatorium'],
+            'special_ships' => ['Energieschild-Kreuzer', 'Phasenschiff'],
+            'special_modules' => ['Kristallenergiekern', 'Verstärkter Phasenschild', 'Raumzeit-Forschungslabor'],
+            'diplomacy' => 'Betrachtet junge Zivilisationen mit Geduld, aber Herablassung.',
+        ],
+    ],
+];

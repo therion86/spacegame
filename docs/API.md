@@ -1,0 +1,73 @@
+# HTTP-API `/api/v1`
+
+JSON über HTTP. Implementiert in `src/Http/Kernel.php`.
+
+## Allgemeines
+
+- **Sitzung:** Cookie-basierte PHP-Session. Im Singleplayer-Modus (`AETERNIS_SINGLEPLAYER_AUTOLOGIN=true`, Standard) wird automatisch der lokale Benutzer „kommandant“ verwendet.
+- **CSRF:** Alle `POST`/`DELETE`-Aufrufe benötigen den Kopf `X-CSRF-Token` mit dem Wert aus `GET /session`.
+- **Idempotenz:** `POST /worlds`, `POST /worlds/{id}/found` und `POST /build-orders` akzeptieren `Idempotency-Key`; eine Wiederholung liefert die gespeicherte Antwort statt einer zweiten Ausführung.
+- **Ratenbegrenzung:** Token-Bucket je Sitzung (lesend 240/40 s⁻¹, schreibend 40/4 s⁻¹) → `429 RATE_LIMITED`.
+- **Nachholen:** Vor welt- oder koloniebezogenen Abfragen verarbeitet der Server bis zu 200 überfällige Ereignisse der Welt. Antworten enthalten dann `simulation: {catching_up, processed, remaining}`.
+- **Fehlerformat:** `{"error": {"code": "...", "message": "...", "details": {...}}}`
+
+| Code | HTTP | Bedeutung |
+|---|---|---|
+| `VALIDATION` | 422 | Eingabe ungültig (`details.field`) |
+| `CSRF_INVALID` | 403 | Token fehlt/falsch |
+| `NOT_FOUND` | 404 | Ressource existiert nicht oder gehört nicht dem Benutzer |
+| `HOMEWORLD_PROTECTED` | 403 | Aktion würde den Heimatplaneten verletzen |
+| `UNSUITABLE_PLANET`, `ALREADY_FOUNDED`, `ALREADY_COLONIZED` | 422/409 | Gründung nicht möglich |
+| `INSUFFICIENT_RESOURCES` | 422 | `details.missing` je Ressource |
+| `QUEUE_FULL`, `MAX_LEVEL`, `NO_FIELDS`, `REQUIREMENTS_NOT_MET` | 422 | Bauregeln |
+| `CANCEL_ORDER`, `ALREADY_DONE` | 422/409 | Stornierung nicht möglich |
+| `DEV_MODE_REQUIRED` | 403 | Zeitsprung nur in Entwicklungswelten |
+| `INVALID_SAVE` | 422 | Import abgelehnt |
+| `IDEMPOTENCY_CONFLICT` | 409 | Idempotency-Key bereits für eine andere Aktion verwendet |
+| `RATE_LIMITED` | 429 | |
+| `DATABASE_ERROR` | 503 | vorübergehender Datenbankfehler |
+
+## Endpunkte
+
+### System und Konto
+| Methode | Pfad | Beschreibung |
+|---|---|---|
+| GET | `/health` | Status, Version, Schemaversion, Serverzeit |
+| GET | `/session` | Benutzer, `csrf_token`, Serverzeit |
+| GET | `/meta` | Spezies, Ressourcen, Gebäude-Metadaten, Geschwindigkeiten, Schwierigkeiten, Gründungsgrenzwerte |
+| POST | `/auth/register`, `/auth/login`, `/auth/logout` | Passwortkonten (Mehrspieler-Vorbereitung) |
+
+### Spielstände
+| Methode | Pfad | Beschreibung |
+|---|---|---|
+| GET | `/worlds` | Spielstände des Benutzers |
+| POST | `/worlds` | Neu anlegen: `name`, `empire_name`, `species_id`, `color_primary`, `color_secondary`, `flag{symbol,pattern}`, `ai_difficulty`, `speed`, `seed` → 201 |
+| GET | `/worlds/{id}` | Welt, Imperium, Kolonien, Zeitinformationen |
+| DELETE | `/worlds/{id}` | Spielstand vollständig löschen |
+| POST | `/worlds/{id}/found` | Heimatplanet gründen: `coord`, `colony_name` → 201 `{colony_id}` |
+| GET | `/worlds/{id}/export` | Export (`format: aeternis-save`, Version 1) |
+| POST | `/worlds/import` | Import eines Exports → 201 `{world_id}` |
+| POST | `/worlds/{id}/dev/advance` | Nur Entwicklungswelten: `hours` vorspulen, fällige Ereignisse verarbeiten |
+
+### Universum
+| Methode | Pfad | Beschreibung |
+|---|---|---|
+| GET | `/worlds/{id}/galaxies` | 16 Galaxien mit Typ, Position, Systemschätzung |
+| GET | `/worlds/{id}/galaxies/{g}` | Dichtekarte (4096 Sektoren), eigene und erkundete Sektoren |
+| GET | `/worlds/{id}/galaxies/{g}/sectors/{s}` | Systeme eines Sektors; während der Einrichtung mit `suitable_count` |
+| GET | `/worlds/{id}/system?coord=G-…/SEC-…/SYS-…` | Stern, Körper mit Planeten-DNA, Bewohnbarkeit, Besitzer, `homeworld_eligible`; unbekannte Systeme ohne Körper (`known: false`) |
+
+### Kolonien und Gebäude
+| Methode | Pfad | Beschreibung |
+|---|---|---|
+| GET | `/colonies/{id}` (Alias `/planets/{id}`) | Bestände (projiziert auf jetzt), Raten, Lager, Energie, Stufen, Warteschlange, Planet |
+| GET | `/colonies/{id}/buildings` | Katalog mit Kosten, Dauer, Wirkung der nächsten Stufe, Voraussetzungen |
+| POST | `/build-orders` | `colony_id`, `building_id` → 201 Auftrag |
+| DELETE | `/build-orders/{id}` | Letzten Auftrag stornieren (100 % bzw. 75 % Erstattung) |
+| POST | `/colonies/{id}/abandon` | Kolonie aufgeben – für Heimatplaneten immer `403 HOMEWORLD_PROTECTED` |
+
+### Meldungen
+| Methode | Pfad | Beschreibung |
+|---|---|---|
+| GET | `/worlds/{id}/notifications` | neueste Meldungen, Anzahl ungelesen |
+| POST | `/worlds/{id}/notifications/read` | alle als gelesen markieren |

@@ -1,0 +1,197 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Aeternis\Tests\Integration;
+
+use Aeternis\Http\Kernel;
+use Aeternis\Http\Request;
+use Aeternis\Security\ArraySession;
+use Aeternis\Tests\Support\GameTestCase;
+
+/** End-to-End über den HTTP-Kernel (ohne Webserver): echte Routen, CSRF, Validierung, Fehlercodes. */
+final class ApiTest extends GameTestCase
+{
+    private Kernel $kernel;
+    private ArraySession $session;
+    private ?string $csrf = null;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->kernel = new Kernel($this->app);
+        $this->session = new ArraySession();
+    }
+
+    /** @return array{0:int, 1:mixed} */
+    private function call(string $method, string $path, mixed $body = null, array $query = [], bool $withCsrf = true, array $extraHeaders = []): array
+    {
+        $headers = ['content-type' => 'application/json'] + $extraHeaders;
+        if ($withCsrf && $this->csrf !== null) {
+            $headers['x-csrf-token'] = $this->csrf;
+        }
+        $r = $this->kernel->handle(new Request($method, $path, $query, $headers, $body === null ? '' : json_encode($body, JSON_THROW_ON_ERROR)), $this->session);
+        return [$r->status, $r->decoded()];
+    }
+
+    private function boot(): void
+    {
+        [$s, $d] = $this->call('GET', '/api/v1/session');
+        self::assertSame(200, $s);
+        $this->csrf = $d['csrf_token'];
+    }
+
+    public function testHealthAndMeta(): void
+    {
+        [$s, $d] = $this->call('GET', '/api/v1/health');
+        self::assertSame(200, $s);
+        [$s, $d] = $this->call('GET', '/api/v1/meta');
+        self::assertSame(200, $s);
+        self::assertArrayHasKey('species', $d);
+        [$s] = $this->call('GET', '/api/v1/does-not-exist');
+        self::assertSame(404, $s);
+    }
+
+    public function testMutationsRequireCsrf(): void
+    {
+        $this->boot();
+        [$s, $d] = $this->call('POST', '/api/v1/worlds', ['name' => 'X'], [], false);
+        self::assertSame(403, $s);
+        self::assertSame('CSRF_INVALID', $d['error']['code']);
+    }
+
+    public function testValidationErrors(): void
+    {
+        $this->boot();
+        [$s, $d] = $this->call('POST', '/api/v1/worlds', ['name' => '<script>', 'empire_name' => 'Ok Name', 'species_id' => 'terran']);
+        self::assertSame(422, $s);
+        [$s, $d] = $this->call('POST', '/api/v1/worlds', ['name' => 'Gut', 'empire_name' => 'Ok Name', 'species_id' => 'nope']);
+        self::assertSame(422, $s);
+        self::assertSame('VALIDATION', $d['error']['code']);
+    }
+
+    public function testFullGameFlow(): void
+    {
+        $this->boot();
+        [$s, $d] = $this->call('POST', '/api/v1/worlds', ['name' => 'Flow', 'empire_name' => 'Flussreich', 'species_id' => 'elyndra', 'seed' => 'flow', 'speed' => 1]);
+        self::assertSame(201, $s, json_encode($d));
+        $wid = $d['world']['id'];
+
+        [$s, $gal] = $this->call('GET', "/api/v1/worlds/$wid/galaxies/1");
+        self::assertSame(200, $s);
+        self::assertCount(4096, $gal['counts']);
+
+        $coord = $this->findHomeworldCoord((int) $d['world']['seed'], 'elyndra');
+        $sys = substr($coord, 0, strrpos($coord, '/'));
+        [$s, $sd] = $this->call('GET', "/api/v1/worlds/$wid/system", null, ['coord' => $sys]);
+        self::assertSame(200, $s);
+        $eligible = array_values(array_filter($sd['bodies'], fn ($b) => $b['coord'] === $coord));
+        self::assertTrue($eligible[0]['homeworld_eligible']);
+
+        [$s, $fd] = $this->call('POST', "/api/v1/worlds/$wid/found", ['coord' => $coord, 'colony_name' => 'Lichtwiege']);
+        self::assertSame(201, $s, json_encode($fd));
+        $cid = $fd['colony_id'];
+
+        [$s, $cv] = $this->call('GET', "/api/v1/colonies/$cid");
+        self::assertSame(200, $s);
+        self::assertTrue($cv['colony']['is_homeworld']);
+        self::assertGreaterThan(0, $cv['colony']['resources']['metal']['amount']);
+
+        [$s, $bd] = $this->call('GET', "/api/v1/colonies/$cid/buildings");
+        self::assertSame(200, $s);
+        self::assertNotEmpty($bd['buildings']);
+
+        [$s, $od] = $this->call('POST', '/api/v1/build-orders', ['colony_id' => $cid, 'building_id' => 'metal_mine']);
+        self::assertSame(201, $s, json_encode($od));
+
+        [$s, $ad] = $this->call('POST', "/api/v1/colonies/$cid/abandon");
+        self::assertSame(403, $s);
+        self::assertSame('HOMEWORLD_PROTECTED', $ad['error']['code']);
+
+        [$s, $dv] = $this->call('POST', "/api/v1/worlds/$wid/dev/advance", ['hours' => 24]);
+        self::assertSame(200, $s, json_encode($dv));
+
+        [$s, $cv2] = $this->call('GET', "/api/v1/colonies/$cid");
+        self::assertSame($cv['colony']['levels']['metal_mine'] + 1, $cv2['colony']['levels']['metal_mine']);
+
+        [$s, $nd] = $this->call('GET', "/api/v1/worlds/$wid/notifications");
+        self::assertSame(200, $s);
+        self::assertNotEmpty($nd['notifications']);
+
+        [$s, $ex] = $this->call('GET', "/api/v1/worlds/$wid/export");
+        self::assertSame(200, $s);
+        self::assertSame('aeternis-save', $ex['format']);
+        [$s, $im] = $this->call('POST', '/api/v1/worlds/import', $ex);
+        self::assertSame(201, $s, json_encode($im));
+
+        [$s] = $this->call('DELETE', "/api/v1/worlds/$wid");
+        self::assertSame(200, $s);
+        [$s] = $this->call('GET', "/api/v1/worlds/$wid");
+        self::assertSame(404, $s);
+    }
+
+    public function testSectorSuitabilityMatchesSystemEligibility(): void
+    {
+        $this->boot();
+        [, $d] = $this->call('POST', '/api/v1/worlds', ['name' => 'Konsistenz', 'empire_name' => 'Prüfreich', 'species_id' => 'terran', 'seed' => 'consistency']);
+        $wid = $d['world']['id'];
+        $checked = 0;
+        for ($sec = 2000; $sec < 2200 && $checked < 40; $sec++) {
+            [, $sector] = $this->call('GET', "/api/v1/worlds/$wid/galaxies/1/sectors/$sec");
+            foreach ($sector['systems'] as $sys) {
+                [, $full] = $this->call('GET', "/api/v1/worlds/$wid/system", null, ['coord' => $sys['coord']]);
+                $eligible = count(array_filter($full['bodies'], fn ($b) => $b['homeworld_eligible']));
+                self::assertSame($sys['suitable_count'], $eligible, $sys['coord']);
+                $checked++;
+            }
+        }
+        self::assertGreaterThan(10, $checked);
+    }
+
+    public function testIdempotencyKeyPreventsDuplicateOrders(): void
+    {
+        $this->boot();
+        [, $d] = $this->call('POST', '/api/v1/worlds', ['name' => 'Idem', 'empire_name' => 'Einmalreich', 'species_id' => 'terran', 'seed' => 'idem']);
+        $wid = $d['world']['id'];
+        [, $f] = $this->call('POST', "/api/v1/worlds/$wid/found", ['coord' => $this->findHomeworldCoord((int) $d['world']['seed']), 'colony_name' => 'Heim']);
+        $body = ['colony_id' => $f['colony_id'], 'building_id' => 'metal_mine'];
+        $h = ['idempotency-key' => 'order-abc-12345'];
+        [$s1, $r1] = $this->call('POST', '/api/v1/build-orders', $body, [], true, $h);
+        [$s2, $r2] = $this->call('POST', '/api/v1/build-orders', $body, [], true, $h);
+        self::assertSame(201, $s1);
+        self::assertSame(201, $s2);
+        self::assertSame($r1, $r2);
+        self::assertSame(1, (int) $this->app->db->fetchValue('SELECT COUNT(*) FROM build_orders'));
+        [$s3, $r3] = $this->call('POST', "/api/v1/worlds/$wid/found", ['coord' => 'G-001/SEC-0000/SYS-0001/P-01', 'colony_name' => 'X'], [], true, $h);
+        self::assertSame(409, $s3);
+        self::assertSame('IDEMPOTENCY_CONFLICT', $r3['error']['code']);
+    }
+
+    public function testFogOfWarHidesUndiscoveredBodies(): void
+    {
+        $this->boot();
+        [, $d] = $this->call('POST', '/api/v1/worlds', ['name' => 'Fog', 'empire_name' => 'Nebelreich', 'species_id' => 'terran', 'seed' => 'fog']);
+        $wid = $d['world']['id'];
+        $coord = $this->findHomeworldCoord((int) $d['world']['seed']);
+        $this->call('POST', "/api/v1/worlds/$wid/found", ['coord' => $coord, 'colony_name' => 'Heim']);
+        // Ein weit entferntes System (andere Galaxie)
+        [$s, $far] = $this->call('GET', "/api/v1/worlds/$wid/system", null, ['coord' => 'G-009/SEC-2080/SYS-0001']);
+        if ($s === 404) {
+            self::markTestSkipped('Zufällig kein System an dieser Koordinate');
+        }
+        self::assertSame(200, $s);
+        self::assertFalse($far['known']);
+        self::assertSame([], $far['bodies']);
+    }
+
+    public function testOtherUsersCannotAccessWorld(): void
+    {
+        $this->boot();
+        [, $d] = $this->call('POST', '/api/v1/worlds', ['name' => 'Privat', 'empire_name' => 'Geheimreich', 'species_id' => 'terran']);
+        $wid = $d['world']['id'];
+        $other = $this->app->users->register('fremder', 'sehr-geheimes-passwort');
+        $this->session->set('user_id', (int) $other['id']);
+        [$s] = $this->call('GET', "/api/v1/worlds/$wid");
+        self::assertSame(404, $s);
+    }
+}

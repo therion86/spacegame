@@ -1,0 +1,38 @@
+export default {
+  app: { title: 'AETERNIS', subtitle: 'Beyond the Stars' },
+  menu: {
+    continue: 'Fortsetzen', newGame: 'Neues Spiel', import: 'Spielstand importieren', saves: 'Spielstände',
+    noSaves: 'Noch keine Spielstände vorhanden.', setupPending: 'Gründung ausstehend', delete: 'Löschen',
+  },
+  planetTypes: {
+    terran: 'Erdähnlich', desert: 'Wüste', ice: 'Eiswelt', ocean: 'Ozeanwelt', volcanic: 'Vulkanisch', toxic: 'Toxisch',
+    crystal: 'Kristallwelt', barren: 'Ödland', gas_giant: 'Gasriese', ice_giant: 'Eisriese', super_earth: 'Supererde',
+    dwarf: 'Zwergplanet', asteroid_belt: 'Asteroidengürtel',
+  },
+  starClasses: {
+    O: 'Blauer Riese (O)', B: 'Blauweißer Stern (B)', A: 'Weißer Stern (A)', F: 'Gelbweißer Stern (F)', G: 'Gelber Zwerg (G)',
+    K: 'Oranger Zwerg (K)', M: 'Roter Zwerg (M)', white_dwarf: 'Weißer Zwerg', neutron: 'Neutronenstern', black_hole: 'Schwarzes Loch',
+  },
+  galaxyTypes: { spiral: 'Spiralgalaxie', barred_spiral: 'Balkenspiralgalaxie', elliptical: 'Elliptische Galaxie', irregular: 'Irreguläre Galaxie' },
+  difficulty: { easy: 'Leicht', normal: 'Normal', hard: 'Schwer', brutal: 'Brutal' },
+  categories: {
+    all: 'Alle', extraction: 'Rohstoffgewinnung', energy: 'Energie', industry: 'Industrie', population: 'Bevölkerung',
+    research: 'Forschung', logistics: 'Logistik', development: 'Planetare Entwicklung', military: 'Militär',
+  },
+  modifiers: {
+    research_output: 'Forschung', trade_net: 'Netto-Handelsertrag', colonization_speed: 'Kolonisierungstempo', weapon_strength: 'Waffenstärke',
+    armor: 'Panzerung', ground_combat: 'Bodenkampf', fleet_upkeep: 'Flottenunterhalt', espionage: 'Spionage', propulsion_efficiency: 'Antriebseffizienz',
+    stealth: 'Tarnung', population_growth: 'Bevölkerungswachstum', industry_output: 'Industrieproduktion', mining_output: 'Bergbau',
+    energy_demand: 'Energiebedarf', food_need: 'Nahrungsbedarf', cargo_capacity: 'Frachtraum', trade_fees: 'Handelsgebühren',
+    attack_strength: 'Angriffsstärke', shield_strength: 'Schildstärke', energy_efficiency: 'Energieeffizienz', advanced_research: 'Fortgeschrittene Forschung',
+    ship_cost: 'Schiffsbaukosten',
+  },
+  nav: {
+    command: 'Kommando', overview: 'Übersicht', planets: 'Planeten', resources: 'Ressourcen', buildings: 'Gebäude', population: 'Bevölkerung',
+    research: 'Forschung', military: 'Militär', shipyard: 'Schiffswerft', shipEditor: 'Schiffseditor', fleets: 'Flotten', stations: 'Raumstationen',
+    stationEditor: 'Stationseditor', defense: 'Verteidigung', space: 'Raum', system: 'Sonnensystem', galaxy: 'Galaxie', universe: 'Universum',
+    economy: 'Wirtschaft', trade: 'Handel', tradeRoutes: 'Handelsrouten', politics: 'Politik', diplomacy: 'Diplomatie', espionage: 'Spionage',
+    expeditions: 'Expeditionen', megastructures: 'Megastrukturen', reports: 'Berichte', combatReports: 'Kampfberichte', messages: 'Nachrichten',
+    statistics: 'Statistiken', settings: 'Einstellungen',
+  },
+};

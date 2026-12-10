@@ -1,0 +1,62 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Zentrale Balancing-Parameter. Alle Werte sind initiale Hypothesen (docs/BALANCING.md).
+ */
+return [
+    'version' => 1,
+
+    // Produktions- und Energiekurven
+    'production_growth' => 1.10,
+    'modifier_sum_min' => -0.90,
+    'modifier_sum_max' => 3.00,
+
+    // Lager
+    'storage_base' => ['solid' => 12000, 'liquid' => 8000, 'gas' => 3000, 'exotic' => 50],
+    'storage_factor' => 1.6,
+
+    // Grundversorgung durch die Kolonieverwaltung (Einheiten/h, unabhängig von Energie).
+    // Garantiert zusammen mit dem Heimatplanetenschutz eine minimale Produktionsfähigkeit.
+    'hq_base_income' => ['metal' => 30, 'crystals' => 15, 'water' => 15, 'food' => 15],
+    'hq_base_energy' => 20,
+    'hq_speedup_per_level' => 0.10,
+
+    // Bauwarteschlange
+    'build_queue_max' => 5,
+    'refund_queued' => 1.0,       // noch nicht begonnene Aufträge
+    'refund_in_progress' => 0.75, // bereits laufender Auftrag
+
+    // Neues Spiel
+    'start_resources' => [
+        'metal' => 2000, 'crystals' => 1400, 'water' => 1000, 'food' => 800,
+        'deuterium' => 300, 'credits' => 5000,
+    ],
+    'start_buildings' => [
+        'colony_hq' => 1, 'metal_mine' => 1, 'crystal_mine' => 1, 'solar_plant' => 1, 'water_extractor' => 1,
+    ],
+    'homeworld_min_habitability' => 55,
+    'homeworld_min_fields' => 100,
+
+    // Heimatplanetenschutz (docs/HOMEWORLD_PROTECTION.md)
+    'homeworld' => [
+        'protected_reserve_fraction' => 0.35, // Anteil eines Bestands, der nie geplündert werden kann
+        'protected_reserve_min' => 2000,      // Mindestmenge je Ressource (Einheiten), die immer geschützt ist
+        'max_loot_fraction' => 0.25,          // höchstens dieser Anteil des ungeschützten Bestands je Angriff
+        'raid_protection_hours' => 12,        // Schutzzeit nach einem Überfall
+        'min_infrastructure_levels' => [      // Diese Stufen können nie unterschritten werden
+            'colony_hq' => 1, 'metal_mine' => 1, 'crystal_mine' => 1, 'solar_plant' => 1, 'water_extractor' => 1,
+        ],
+        'max_disruption_hours' => 6,          // maximale Dauer temporärer Produktionsstörungen
+    ],
+
+    // Simulation
+    'simulation' => [
+        'event_batch_size' => 200,
+        'max_settlement_segments' => 64,
+        'worker_tick_ms' => 1000,
+        'lease_ttl_ms' => 15000,
+    ],
+    'speeds' => [1, 2, 5, 10, 100],
+];

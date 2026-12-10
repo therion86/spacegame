@@ -1,0 +1,71 @@
+# Tests
+
+## Übersicht
+
+| Art | Werkzeug | Ort | Ausführung |
+|---|---|---|---|
+| PHP Unit | PHPUnit 11 | `tests/Unit` | `composer test` oder `vendor/bin/phpunit --testsuite unit` |
+| PHP Integration | PHPUnit 11, echte SQLite (In-Memory bzw. Temp-Dateien), echte Dienste | `tests/Integration` | `vendor/bin/phpunit --testsuite integration` |
+| Statische Analyse | PHPStan 2, Level 6 | `phpstan.neon` | `composer analyse` |
+| JS Unit | `node:test` (Node 22) | `tests/js` | siehe unten |
+| E2E | Playwright 1.49.1 (Chromium, SwiftShader-WebGL) | `tests/EndToEnd` | siehe unten |
+
+Integrationstests benutzen keine Mocks: `tests/Support/GameTestCase.php` baut die echte `App` mit frischer Datenbank, eingefrorener Uhr und echten Migrationen.
+
+## JS-Unit-Tests (ohne lokales Node)
+
+```bash
+docker run --rm -v "$PWD:/src:ro" node:22.12.0-alpine3.20 sh -c \
+  'mkdir /work && cp -r /src/public /src/tests /work/ && cd /work && echo "{\"type\":\"module\"}" > package.json \
+   && for f in $(find public/js -name "*.js" -not -path "*/vendor/*"); do node --check "$f"; done \
+   && node --test tests/js/*.test.mjs'
+```
+
+(Git Bash unter Windows: `MSYS_NO_PATHCONV=1` voranstellen und `$(pwd -W)` statt `$PWD`.)
+
+## E2E gegen den laufenden Docker-Stack
+
+```bash
+docker compose up -d --build
+docker run --rm --network aeternis_internal -e AETERNIS_URL=http://web \
+  -v "$PWD/tests/EndToEnd:/src:ro" -v "$PWD/tests/EndToEnd/screenshots:/out" \
+  mcr.microsoft.com/playwright:v1.49.1-noble bash -c \
+  'mkdir /work && cp /src/package.json /src/playwright.config.js /src/game.spec.js /work/ && cd /work \
+   && npm install --silent && ln -s /out screenshots && npx playwright test'
+```
+
+Der Test legt einen echten Spielstand an (Menü → Neues Spiel → Startplatzvorschlag → Gründung → Gebäudeausbau → Sonnensystem → Galaxie → Neuladen), prüft, dass **keine** Konsolen- oder Seitenfehler auftreten, und speichert Screenshots. Ein zweiter Test prüft CSRF-Pflicht und den Heimatplanetenschutz über HTTP. E2E-Läufe hinterlassen Spielstände im Docker-Volume.
+
+## Letzter Lauf (2026-12-09)
+
+| Suite | Ergebnis |
+|---|---|
+| PHPUnit gesamt | **60 Tests, 23 828 Assertions – alle bestanden** (PHP 8.2.24 lokal und PHP 8.3.14 im Docker-Test-Image) |
+| PHPStan Level 6 (`src`, `bin`, `public/index.php`) | **0 Fehler** |
+| `php -l` aller PHP-Dateien | keine Syntaxfehler |
+| `node --check` aller Frontend-Module | keine Syntaxfehler |
+| JS-Unit (`node:test`) | **8 Tests bestanden** |
+| Playwright E2E | **2 Tests bestanden**, keine Konsolenfehler |
+| Docker | `docker compose up -d --build`: alle Dienste gesund; `/healthz` und `/api/v1/health` 200; DB-Datei über HTTP 404; Worker schloss Bauaufträge ohne Browser ab; `docker compose stop worker` → „Worker kontrolliert beendet“; Backup mit Integrität „ok“ |
+
+## Abdeckung nach Spezifikation (Abschnitt 40)
+
+| Bereich | Tests |
+|---|---|
+| Universum deterministisch, Koordinaten | `UniverseTest` |
+| Wirtschaft, Energie, Lager, Engpässe, Offline-Invarianz | `EconomyTest`, `SimulationTest` |
+| Bauwarteschlange, Stornierung, Erstattung, Limits, fehlende Ressourcen | `SimulationTest` |
+| Ereignis-Idempotenz, Fehlversuche, Worker-Lease | `SimulationTest` |
+| Heimatplanetenschutz (alle Pfade inkl. SQL, Import, Löschung) | `HomeworldProtectionTest`, `HomeworldGuardTest` |
+| API: CSRF, Validierung, Besitz, Fehlercodes, vollständiger Spielablauf, Nebel des Krieges, Eignungskonsistenz | `ApiTest` |
+| Migrationen, WAL, Rollback, CHECK-Constraint, Backup/Restore | `InfrastructureTest` |
+| Übersetzungen vollständig | `I18nCoverageTest`, `tests/js/i18n.test.mjs` |
+| Frontend-Formatierung, XSS in Flaggen | `tests/js/*.test.mjs` |
+| Gesamter Spielablauf im Browser | `tests/EndToEnd/game.spec.js` |
+
+## Nicht automatisiert / Grenzen
+
+- Stationstests (Abschnitt 40) entfallen bis Phase 3.
+- WebGL nur mit Software-Renderer (SwiftShader) geprüft, nicht mit echter GPU.
+- Lasttests mit vielen gleichzeitigen Welten fehlen.
+- Unter Windows/XAMPP gibt PHP eine Xdebug-Ladewarnung aus (lokale `php.ini`), die Testergebnisse sind davon nicht betroffen.
