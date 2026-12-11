@@ -190,6 +190,7 @@ void main(){
   float core = 0.0;       // Innenstädte der gegründeten Städte (realistischer Stil)
   float lightT = -1.0;    // Nachtlicht im realistischen Stil (−1 = Standardlichter)
   float bridges = 0.0;    // Brücken zwischen Seeplattformen
+  vec2 traffic = vec2(0.0); // fließender Nachtverkehr: x = Scheinwerfer (weiß), y = Rücklichter (rot)
   float seaCore = 0.0;    // dichte Plattformmitte (Hochhäuser)
   float towerLit = 0.0;   // Hochhausdächer (nachts Fensterlicht)
   float beacon = 0.0;     // rote Flugwarnlichter
@@ -406,6 +407,23 @@ void main(){
         }
         float hw = smoothstep(0.972, 0.994, lane) * reach * buildable * smoothstep(0.12, 0.3, uDev);
         hw *= 0.3 + 0.7 * smoothstep(0.1, 0.7, snoise(p * 420.0 + uOffset));
+        if (hw > 0.002) {
+          // Fließender Verkehr: Die Autobahn ist die Nulllinie des Rauschens n. Ihre Richtung ist
+          // senkrecht zum Gradienten; die Seite (Vorzeichen von n) bestimmt die Fahrtrichtung.
+          // Nur auf Autobahnpixeln gerechnet (drei zusätzliche Rauschaufrufe).
+          vec3 q = p * 26.0 + uOffset * 2.3;
+          float n0 = snoise(q);
+          const float e = 0.01;
+          vec3 g = vec3(snoise(q + vec3(e, 0.0, 0.0)), snoise(q + vec3(0.0, e, 0.0)), snoise(q + vec3(0.0, 0.0, e))) - n0;
+          vec3 tdir = normalize(cross(normalize(p), g) + 1e-6);
+          float side = n0 >= 0.0 ? 1.0 : -1.0;
+          float a = dot(q, tdir) * 14.0 * side - uTime * (0.7 + 0.25 * uDev);
+          float slot = floor(a);
+          float car = smoothstep(0.35, 0.9, fract(a)) * step(0.45 - 0.25 * uDev, hash33(vec3(slot, side, floor(q.x * 3.0))).x);
+          float flow = hw * car * (0.6 + 0.6 * uDev);
+          traffic = side > 0.0 ? vec2(flow, 0.0) : vec2(0.0, flow);
+          hw *= 0.55; // ruhiges Grundlicht der Straßenbeleuchtung
+        }
         float sparkle = smoothstep(0.1, 0.85, snoise(p * 160.0 + uOffset)) * 0.6 + smoothstep(0.4, 0.95, snoise(p * 330.0 - uOffset)) * 0.6;
         lightT = core * buildable * (0.45 + sparkle * 0.7) + urban * density * (0.04 + sparkle * 0.42) * (0.8 + uDev * 0.7) + town * 1.0 + village * 0.5 + hw * 0.75;
         albedo = mix(albedo, vec3(0.42, 0.4, 0.37), town * buildable * 0.25);
@@ -459,6 +477,8 @@ void main(){
   float beadsB = 0.45 + 0.55 * smoothstep(0.0, 0.6, snoise(p * 520.0 + uOffset));
   color += vec3(1.0, 0.85, 0.6) * (bridges * beadsB * 0.7 + towerLit * 0.5) * night;
   color += vec3(1.0, 0.1, 0.06) * beacon * (0.5 + night * 3.0);
+  // Nachtverkehr der Terraner: Scheinwerfer in die eine, Rücklichter in die andere Richtung
+  color += (vec3(1.0, 0.96, 0.88) * traffic.x + vec3(1.0, 0.18, 0.08) * 0.75 * traffic.y) * night * 2.4;
 
   // Emission (Lava, Kristalle)
   color += emissiveColor * emissive * (0.35 + night * 0.9);

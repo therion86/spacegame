@@ -18,6 +18,7 @@ Alle Planeten werden zur Laufzeit aus ihrer DNA gerendert – keine Bilddateien.
 | Besiedlung | Bis zu 8 Siedlungsorte je Planet (`render/settlements.js`, siehe unten). Städte wachsen mit dem Entwicklungswert um ihre Gründungsorte; ab Stufe 4,5 breitet sich Bebauung über das Land aus. Tagseite: Beton mit Straßenraster, Felder im Umland (nur bei 235–330 K), Verkehrswege zwischen den Städten |
 | Nachtseite | Stadtlichter nur auf bebauter Fläche, mit Straßennetz und großräumig schwankender Dichte; Lichtfarbe von Natriumorange (junge Kolonien) zu weißem LED-Licht (Megastädte) |
 | Orbit | Satelliten nach Forschung: 7 je Stufe Satellitentechnik (bis 140 bei Stufe 20, auf bis zu 4 Bahnebenen, für alle Völker); Orbitalring mit Positionslichtern ab Entwicklungsstufe 7. Ohne Satellitentechnik bleibt der Orbit leer. |
+| Nachtverkehr | Nur realistischer Stil (Terraner): Auf den Autobahnen fließen Lichter, Scheinwerfer (weiß) auf der einen, Rücklichter (rot) auf der anderen Seite in Gegenrichtung. Die Fahrtrichtung folgt der Tangente der Rauschnulllinie (Gradient per finiten Differenzen, nur auf Autobahnpixeln), die Seite dem Vorzeichen des Rauschens. Dichte und Tempo wachsen mit der Entwicklung. Reine Shaderrechnung ohne Prozessorlast. |
 | Flugverkehr | Nur realistischer Stil (Terraner), nicht unter Kuppeln: Flugzeuge auf Großkreisbahnen zwischen den gegründeten Städten (Hauptstadt als Drehkreuz, bei nur einer Stadt Ziele im Umland). Anzahl = Stufe Flugkontrolle × 4 × (1 + 0,5 × weitere Städte), höchstens 64. Tagsüber weiße Kondensstreifen, nachts Positionslicht mit rot blinkendem Antikollisionslicht und schwacher warmer Lichtspur. Punktgröße skaliert mit der Pixeldichte; in Vorschaubildern nicht enthalten. |
 | Wolken | eigene Kugel (r = 1,012), Bedeckung und Maßstab aus DNA, langsamere/schnellere Rotation als die Oberfläche |
 | Atmosphäre | Rückseiten-Hülle mit additivem Glühen zum Rand hin, Dämmerungsfärbung; Intensität im Alpha-Kanal (damit der transparente Canvas nicht schwarz übermalt wird) |
@@ -93,5 +94,6 @@ Playwright rendert im Container mit SwiftShader (Software-WebGL): Hauptmenü-Pla
 - Software-Rendering (ohne GPU) erzeugt Vorschaubilder spürbar langsamer.
 - Hochhäuser sind auch bei größter Zoomstufe nur wenige Pixel groß; in kleinen Vorschaubildern fallen sie nicht auf.
 - Flugzeuge sind Lichtpunkte und Linien, keine Modelle; nachts sind sie auch bei größter Zoomstufe nur wenige Pixel groß.
+- Die Autobahnen sind Rauschlinien ohne echtes Straßennetz. Der Nachtverkehr fließt deshalb nur näherungsweise in Straßenrichtung und kann in engen Kurven flimmern.
 - Der realistische Stil arbeitet mit Rauschen auf Planetenmaßstab; in starker Vergrößerung bleiben einzelne Orte unscharfe Lichtpunkte.
 - Keine Normal-/Texture-Maps, keine echte Volumenstreuung; die Atmosphäre ist eine Näherung.

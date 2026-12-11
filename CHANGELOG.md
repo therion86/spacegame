@@ -2,6 +2,11 @@
 
 Alle nennenswerten Änderungen. Format angelehnt an „Keep a Changelog“, Versionierung nach SemVer.
 
+## [0.4.5] – 2026-12-11
+
+### Hinzugefügt
+- Nachtverkehr der Terraner: Auf den Autobahnen fließen Scheinwerfer (weiß) und Rücklichter (rot) in Gegenrichtung. Dichte und Tempo wachsen mit der Entwicklung. Das Ganze ist reine Shaderrechnung ohne zusätzliche Prozessorlast.
+
 ## [0.4.4] – 2026-12-11
 
 ### Hinzugefügt

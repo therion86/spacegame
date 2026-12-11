@@ -1,6 +1,6 @@
 # Umsetzungsstand
 
-Stand: 2026-12-11, Version 0.4.4.
+Stand: 2026-12-11, Version 0.4.5.
 
 Legende: **Getestet** = implementiert und durch automatisierte Tests abgedeckt · **Implementiert** = vorhanden, nur manuell/indirekt geprüft · **In Entwicklung** · **Geplant** · **Fehlerhaft** · **Bewusst zurückgestellt**
 
@@ -31,7 +31,7 @@ Legende: **Getestet** = implementiert und durch automatisierte Tests abgedeckt �
 | Freie Heimatweltwahl inkl. Vorschlag | Getestet | E2E, `ApiTest::testSectorSuitabilityMatchesSystemEligibility` |
 | Sechs Spezies mit Modifikatoren und Bewohnbarkeit | Getestet | `EconomyTest`, `HomeworldGuardTest` |
 | WebGL-Planetenrenderer | Implementiert | E2E-Screenshots (Software-WebGL); keine Pixeltests |
-| Lebende Planeten: Entwicklungswert, Siedlungen an Land und auf See, umweltabhängige Bebauung (Landgewinnung, Kuppeln, Solarparks, Eisstädte), Siedlungsstil je Volk (realistisch für Terraner), Seeplattformen mit Brücken, Hochhäuser mit Schatten und Warnlichtern, Stadtlichter, Felder, Straßen, Satelliten nach Satellitentechnik, Flugverkehr nach Flugkontrolle (Terraner), Orbitalring | Implementiert | `DevelopmentTest`, `SimulationTest::testStageUpCreatesNotificationAndViewShowsDevelopment`, `tests/js/settlements.test.mjs`; Optik visuell geprüft (Software-WebGL) |
+| Lebende Planeten: Entwicklungswert, Siedlungen an Land und auf See, umweltabhängige Bebauung (Landgewinnung, Kuppeln, Solarparks, Eisstädte), Siedlungsstil je Volk (realistisch für Terraner), Seeplattformen mit Brücken, Hochhäuser mit Schatten und Warnlichtern, Stadtlichter, Felder, Straßen, Satelliten nach Satellitentechnik, Flugverkehr nach Flugkontrolle und fließender Nachtverkehr auf Autobahnen (Terraner), Orbitalring | Implementiert | `DevelopmentTest`, `SimulationTest::testStageUpCreatesNotificationAndViewShowsDevelopment`, `tests/js/settlements.test.mjs`; Optik visuell geprüft (Software-WebGL) |
 | Forschung: Technologiebaum (DAG-Prüfung), imperiumsweite Warteschlange, Forschungspunktevorrat, Boni, Freischaltungen, Flugkontrolle (5 Stufen, Voraussetzung der Raumfahrt) und Satellitentechnik (20 Stufen) mit sichtbarer Infrastruktur | Getestet | `TechTreeTest`, `ResearchTest`, `ApiTest::testResearchEndpoints`, E2E (Baumansicht) |
 | Orbitalwerft und erste Schiffe: 5 Schiffstypen, Werftwarteschlange, Einzelauslieferung in den Hangar, Stornierung mit Teilerstattung, Export/Import | Getestet | `ShipyardTest`, `SimulationTest::testFollowUpEventsRunInSamePassAndInTimeOrder`, `ApiTest::testShipyardEndpoints`, `ships.test.mjs`, E2E (Werftansicht) |
 | Baukosten-Info (Ressourcenname, Fehlmenge, Wartezeit bis leistbar) | Getestet | E2E (Hover mit genug Vorrat und mit Fehlmenge, Screenshots `06b`/`06c`) |
