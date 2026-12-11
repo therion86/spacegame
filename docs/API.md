@@ -55,12 +55,12 @@ JSON über HTTP. Implementiert in `src/Http/Kernel.php`.
 | GET | `/worlds/{id}/galaxies` | 16 Galaxien mit Typ, Position, Systemschätzung |
 | GET | `/worlds/{id}/galaxies/{g}` | Dichtekarte (4096 Sektoren), eigene und erkundete Sektoren |
 | GET | `/worlds/{id}/galaxies/{g}/sectors/{s}` | Systeme eines Sektors; während der Einrichtung mit `suitable_count` |
-| GET | `/worlds/{id}/system?coord=G-…/SEC-…/SYS-…` | Stern, Körper mit Planeten-DNA, Bewohnbarkeit, Besitzer (`owner`: Imperium, `species_id`, Farbe, Kolonie, Heimatplanet, Entwicklungsstufe), `homeworld_eligible`; unbekannte Systeme ohne Körper (`known: false`) |
+| GET | `/worlds/{id}/system?coord=G-…/SEC-…/SYS-…` | Stern, Körper mit Planeten-DNA, Bewohnbarkeit, Besitzer (`owner`: Imperium, `species_id`, Farbe, Kolonie, Heimatplanet, Entwicklungsstufe, `orbital`: `{satellites, air_traffic}` aus den Forschungsstufen), `homeworld_eligible`; unbekannte Systeme ohne Körper (`known: false`) |
 
 ### Kolonien und Gebäude
 | Methode | Pfad | Beschreibung |
 |---|---|---|
-| GET | `/colonies/{id}` (Alias `/planets/{id}`) | Bestände (projiziert auf jetzt), Raten, Lager, Energie, Stufen, Warteschlange, Planet, Entwicklung (`development`: `stage`, stetiger `value` 1,0–8,0, `name`, `total_levels`, `next_stage`, `next_stage_levels`) |
+| GET | `/colonies/{id}` (Alias `/planets/{id}`) | Bestände (projiziert auf jetzt), Raten, Lager, Energie, Stufen, Warteschlange, Planet, Entwicklung (`development`: `stage`, stetiger `value` 1,0–8,0, `name`, `total_levels`, `next_stage`, `next_stage_levels`), sichtbare Infrastruktur (`orbital`: `satellites`, `air_traffic`) |
 | GET | `/colonies/{id}/buildings` | Katalog mit Kosten, Dauer, Wirkung der nächsten Stufe, Voraussetzungen |
 | POST | `/build-orders` | `colony_id`, `building_id` → 201 Auftrag |
 | DELETE | `/build-orders/{id}` | Letzten Auftrag stornieren (100 % bzw. 75 % Erstattung) |

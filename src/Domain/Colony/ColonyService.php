@@ -13,6 +13,7 @@ use Aeternis\Economy\Settlement;
 use Aeternis\Economy\Units;
 use Aeternis\GameEngine\Content;
 use Aeternis\Infrastructure\Database\Database;
+use Aeternis\Research\VisibleInfrastructure;
 use Aeternis\Species\Habitability;
 use Aeternis\Species\Modifiers;
 use Aeternis\Universe\Coordinate;
@@ -214,6 +215,7 @@ final class ColonyService
             'founded_at' => (int) $row['founded_at'],
             'development_stage' => (int) $row['development_stage'],
             'development' => $this->development->describe(array_sum($this->levels($colonyId, false))),
+            'orbital' => VisibleInfrastructure::fromLevels($this->content->technologies(), $this->technologyLevels((int) $row['empire_id'])),
             'server_time' => $nowMs,
             'resources' => $resources,
             'energy' => $rates['energy'],

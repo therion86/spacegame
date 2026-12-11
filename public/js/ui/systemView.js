@@ -117,7 +117,7 @@ export class SystemView {
       const item = queue.shift();
       if (!item) return;
       const owner = item.b.owner;
-      const url = planetThumbnail(item.b, { size: 128, development: owner?.development_stage || 0, style: state.meta?.species?.[owner?.species_id]?.settlement_style });
+      const url = planetThumbnail(item.b, { size: 128, development: owner?.development_stage || 0, style: state.meta?.species?.[owner?.species_id]?.settlement_style, satellites: owner?.orbital?.satellites ?? 0 });
       for (const el of item.els) {
         if (el instanceof SVGElement) el.setAttribute('href', url); else el.src = url;
       }

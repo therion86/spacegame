@@ -101,6 +101,14 @@ final class ApiTest extends GameTestCase
         [$s, $sd2] = $this->call('GET', "/api/v1/worlds/$wid/system", null, ['coord' => $sys]);
         $home = array_values(array_filter($sd2['bodies'], fn ($b) => $b['coord'] === $coord))[0];
         self::assertSame('elyndra', $home['owner']['species_id']);
+        // Sichtbare Infrastruktur (Satelliten, Flugverkehr) aus den Technologien des Besitzers
+        self::assertSame(['satellites' => 0, 'air_traffic' => 0], $home['owner']['orbital']);
+        self::assertSame(['satellites' => 0, 'air_traffic' => 0], $cv['colony']['orbital']);
+        $empireId = (int) $this->app->db->fetchValue('SELECT empire_id FROM colonies WHERE id = ?', [$cid]);
+        $this->app->db->execute("INSERT INTO empire_technologies (empire_id, technology_id, level, researched_at) VALUES (?, 'satellite_technology', 4, 0), (?, 'flight_control', 2, 0)", [$empireId, $empireId]);
+        [, $sd3] = $this->call('GET', "/api/v1/worlds/$wid/system", null, ['coord' => $sys]);
+        $home = array_values(array_filter($sd3['bodies'], fn ($b) => $b['coord'] === $coord))[0];
+        self::assertSame(['satellites' => 4, 'air_traffic' => 2], $home['owner']['orbital']);
 
         [$s, $bd] = $this->call('GET', "/api/v1/colonies/$cid/buildings");
         self::assertSame(200, $s);

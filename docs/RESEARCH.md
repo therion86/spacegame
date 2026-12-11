@@ -8,7 +8,7 @@ Technologien stehen in `config/technologies/technologies.php` und werden von `Co
 
 | Feld | Bedeutung |
 |---|---|
-| `area` | Forschungsbereich (alle 30 Bereiche der Spezifikation sind in `i18n/de.js` → `researchAreas` übersetzt) |
+| `area` | Forschungsbereich (die 30 Bereiche der Spezifikation plus `aviation` und `communications`, übersetzt in `i18n/de.js` → `researchAreas`) |
 | `tier` | Spalte im grafischen Baum. Muss größer sein als die Spalte jeder Voraussetzung. |
 | `max_level` | `1` = einmalige Freischaltung, `> 1` = stufenbasierte Verbesserung |
 | `cost`, `cost_factor` | Kosten(L) = cost × cost_factor^(L−1) |
@@ -16,6 +16,7 @@ Technologien stehen in `config/technologies/technologies.php` und werden von `Co
 | `requires.technologies` | `{id: Stufe}` |
 | `requires.buildings` | `{id: Stufe}`. Es genügt, wenn irgendeine Kolonie des Imperiums diese Stufe hat. |
 | `effects.modifiers` | Zuschlag je Stufe, additiv zu den Speziesmodifikatoren (`Species\Modifiers`, gedeckelt) |
+| `visual` | optional: sichtbare Infrastruktur auf allen Planeten des Imperiums, `satellites` oder `air_traffic` (siehe unten) |
 
 Gebäude verlangen Technologien über `requires.technologies` (Beispiel: Fusionskraftwerk → `fusion_power`). Die Forschungsansicht zeigt das als „Schaltet frei“. Schiffstypen erscheinen bei der verlangten Technologie in der spätesten Spalte (Raumfahrttechnik: Orbitalwerft und vier Schiffstypen; Kolonisierung: Kolonieschiff).
 
@@ -28,6 +29,17 @@ Gebäude verlangen Technologien über `requires.technologies` (Beispiel: Fusions
 | `storage_capacity` | alle Lagergrenzen |
 | `build_speed` | Bauzeit: wird zum Beschleuniger der Kolonieverwaltung addiert |
 | `ship_build_speed` | Bauzeit der Schiffe (Raumfahrttechnik, siehe `SHIPS.md`) |
+
+## Luftfahrt und Satelliten (0.4.4)
+
+| Technologie | Stufen | Voraussetzung | Wirkung je Stufe | Sichtbar |
+|---|---|---|---|---|
+| Flugkontrolle (`flight_control`) | 5 | Grundlagenwissenschaften 1 | Industrie +2 % | Flugverkehr: mehr Flüge je Stufe (`air_traffic`) |
+| Satellitentechnik (`satellite_technology`) | 20 | Grundlagenwissenschaften 2, Flugkontrolle 1 | Forschung, Bautempo und Landwirtschaft je +1 % | 7 Satelliten je Stufe im Orbit (`satellites`) |
+
+Flugkontrolle Stufe 1 ist zusätzlich Voraussetzung der **Raumfahrttechnik**. Imperien, die Raumfahrttechnik schon vorher erforscht haben, behalten sie. Nur neue Stufen verlangen jetzt die Flugkontrolle.
+
+`Research\VisibleInfrastructure` fasst die Stufen aller Technologien mit gleichem `visual` zusammen. Das Ergebnis steht als `orbital: {satellites, air_traffic}` in der Kolonieansicht und beim Besitzer in der Systemansicht (`docs/API.md`). Der Planetenrenderer zeigt daraus Satelliten für alle Völker und Flugverkehr vorerst nur im realistischen Siedlungsstil der Terraner (`docs/GRAPHICS.md`).
 
 ## Prüfung des Baums
 
@@ -63,4 +75,4 @@ Gebäude verlangen Technologien über `requires.technologies` (Beispiel: Fusions
 
 `TechTreeTest` (Struktur und Fehlerfälle), `ResearchTest`, `ApiTest::testResearchEndpoints`, E2E-Schritt „Forschung“.
 
-`ResearchTest` deckt ab: Voraussetzungen, imperiumsweite Buchung, Bonus wirkt, Abrechnung vor Aktivierung, Idempotenz, Warteschlange, Abbruch mit Erstattung an die Herkunft, Freischaltung des Fusionskraftwerks, Bautempo und Lager, Export und Import.
+`ResearchTest` deckt ab: Voraussetzungen, imperiumsweite Buchung, Bonus wirkt, Abrechnung vor Aktivierung, Idempotenz, Warteschlange, Abbruch mit Erstattung an die Herkunft, Freischaltung des Fusionskraftwerks, Bautempo und Lager, Flugkontrolle als Voraussetzung der Raumfahrt samt sichtbarer Infrastruktur (`orbital`), Export und Import.

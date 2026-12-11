@@ -43,7 +43,7 @@ export default {
     energy_weapons: 'Energiewaffen', projectile_weapons: 'Projektilwaffen', missiles: 'Raketentechnologie', sensors: 'Sensorik',
     cloaking: 'Tarntechnologie', logistics: 'Logistik', trade: 'Handel', colonization: 'Kolonisierung', station_engineering: 'Raumstationstechnik',
     planetary_defense: 'Planetare Verteidigung', diplomacy: 'Diplomatie', xenoarchaeology: 'Xenoarchäologie', jump_gates: 'Sprungtortechnologie',
-    megastructures: 'Megastruktur-Engineering',
+    megastructures: 'Megastruktur-Engineering', aviation: 'Luftfahrt', communications: 'Kommunikation',
   },
   nav: {
     command: 'Kommando', overview: 'Übersicht', planets: 'Planeten', resources: 'Ressourcen', buildings: 'Gebäude', population: 'Bevölkerung',

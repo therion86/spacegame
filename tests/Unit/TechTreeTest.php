@@ -42,6 +42,13 @@ final class TechTreeTest extends TestCase
         }
     }
 
+    public function testUnknownVisualIsRejected(): void
+    {
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessageMatches('/unbekannte Darstellung/');
+        TechTree::validate(['a' => ['visual' => 'laser_show'] + self::tech(0, [], ['lab' => 1])], self::building(), self::RES);
+    }
+
     public function testValidTreePasses(): void
     {
         TechTree::validate(['a' => self::tech(0, [], ['lab' => 1]), 'b' => self::tech(1, ['a' => 2])], self::building(), self::RES);

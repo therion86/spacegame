@@ -33,6 +33,8 @@ function spinPhase(dna) {
  * Baut die Szene-Objekte eines Planeten aus der DNA.
  * opts.development: Entwicklungswert der Kolonie (1,0 … 8,0, 0 = unbewohnt).
  * opts.style: Siedlungsstil des Volkes (`settlement_style` der Spezies; 'realistic' oder Standard).
+ * opts.satellites / opts.aircraft: Stufen der Satellitentechnik und Flugkontrolle des Besitzers
+ *   (Feld `orbital` der API: satellites, air_traffic). opts.static: Standbild ohne Flugverkehr.
  */
 export function buildPlanetGroup(dna, opts = {}) {
   const v = dna.visual || {};
@@ -123,11 +125,17 @@ export function buildPlanetGroup(dna, opts = {}) {
     group.add(ring);
   }
 
-  // Orbitale Infrastruktur: Satelliten ab Stufe 3, ein Orbitalring ab Stufe 7
+  // Orbitale Infrastruktur: Satelliten je Stufe Satellitentechnik, ein Orbitalring ab Stufe 7
   const dev = uniforms.uDev.value;
   const inhabited = uniforms.uInhabited.value > 0 && mode !== 1;
-  const orbit = inhabited ? buildOrbitals(dna, dev) : null;
+  const orbit = inhabited ? buildOrbitals(dna, dev, opts.satellites ?? 0) : null;
   if (orbit) group.add(orbit.group);
+
+  // Flugverkehr je Stufe Flugkontrolle: vorerst nur realistischer Siedlungsstil (Terraner),
+  // nicht unter Kuppeln (keine nutzbare Atmosphäre) und nicht in Vorschaubildern.
+  const air = inhabited && !opts.static && mode === 0 && styleValue(opts.style) === 1 && habitatFor(dna).domes < 0.5
+    ? buildAirTraffic(dna, uniforms, opts.aircraft ?? 0) : null;
+  if (air) surface.add(air.group);
 
   // Achsneigung
   const tilt = THREE.MathUtils.degToRad(Math.min(dna.axial_tilt ?? 15, 40));
@@ -156,6 +164,7 @@ export function buildPlanetGroup(dna, opts = {}) {
         clouds.material.uniforms.uTime.value = t;
       }
       orbit?.update(t);
+      air?.update(t);
       if (ring) ring.material.uniforms.uPlanetPos.value.setFromMatrixPosition(group.matrixWorld);
     },
     /**
@@ -201,15 +210,21 @@ function seeded(seed) {
   return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
 }
 
-/** Satelliten (mehrere Bahnebenen) und ab Stufe 7 ein Orbitalring mit Positionslichtern. */
-function buildOrbitals(dna, dev) {
-  const count = Math.round(Math.max(0, Math.min(1, (dev - 0.25) / 0.75)) * 140);
+/** Satelliten je Stufe Satellitentechnik (bis 20 Stufen auf bis zu 4 Bahnebenen). */
+export const SATELLITES_PER_LEVEL = 7;
+/** Flüge je Stufe Flugkontrolle und gegründeter Stadt (Obergrenze MAX_FLIGHTS). */
+export const FLIGHTS_PER_LEVEL = 4;
+const MAX_FLIGHTS = 64;
+
+/** Satelliten (mehrere Bahnebenen) und ab Entwicklungsstufe 7 ein Orbitalring mit Positionslichtern. */
+function buildOrbitals(dna, dev, satLevel) {
+  const count = Math.max(0, Math.round(satLevel)) * SATELLITES_PER_LEVEL;
   const hasRing = dev >= 6 / 7 - 1e-6;
   if (count === 0 && !hasRing) return null;
   const group = new THREE.Group();
   const rnd = seeded((dna.seed ?? 7) ^ 0x5a17e);
   const planes = [];
-  const shells = Math.min(4, 1 + Math.floor(count / 30));
+  const shells = count === 0 ? 0 : Math.min(4, 1 + Math.floor(satLevel / 5));
   for (let k = 0; k < shells; k++) {
     const n = Math.ceil(count / shells);
     const pos = new Float32Array(n * 3);
@@ -242,6 +257,158 @@ function buildOrbitals(dna, dev) {
   return {
     group, extent,
     update(t) { for (const p of planes) p.obj.rotation.y = t * p.speed; },
+  };
+}
+
+const AIR_VERT = /* glsl */`
+attribute float aFade;   // 0 = Flugzeug, 1 = Ende des Kondensstreifens
+attribute float aAlpha;  // Ein- und Ausblenden beim Start und bei der Landung
+attribute float aPhase;
+uniform vec3 uSun;
+uniform float uTime;
+uniform float uPx;
+varying float vA;
+varying vec3 vCol;
+void main() {
+  vec3 n = normalize(mat3(modelMatrix) * position);
+  float day = smoothstep(-0.05, 0.3, dot(n, normalize(uSun)));
+  #ifdef HEAD
+    // Positionslicht weiß, Antikollisionslicht rot blinkend; tagsüber ein heller Rumpf
+    float blink = step(0.82, fract(uTime * 1.1 + aPhase));
+    vCol = mix(mix(vec3(1.0, 0.9, 0.75), vec3(1.0, 0.16, 0.1), blink), vec3(0.95, 0.96, 0.98), day);
+    vA = aAlpha * mix(1.0 + blink * 0.3, 0.6, day);
+    gl_PointSize = uPx * mix(2.6, 1.0, day);
+  #else
+    // Kondensstreifen im Sonnenlicht, nachts eine schwache warme Lichtspur
+    vCol = mix(vec3(1.0, 0.82, 0.55), vec3(0.95, 0.97, 1.0), day);
+    vA = aAlpha * (1.0 - aFade) * mix(0.22, 0.5, day);
+  #endif
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+const AIR_FRAG = /* glsl */`
+varying float vA;
+varying vec3 vCol;
+void main() {
+  float a = vA;
+  #ifdef HEAD
+    vec2 c = gl_PointCoord - 0.5;
+    float d = dot(c, c);
+    if (d > 0.25) discard;
+    a *= exp(-d * 13.0) * 1.3;  // heller Kern mit Lichthof
+  #endif
+  if (a < 0.004) discard;
+  gl_FragColor = vec4(vCol * a, a);
+}`;
+
+/**
+ * Flugverkehr: Flugzeuge auf Großkreisbahnen zwischen den gegründeten Städten (ohne zweite
+ * Stadt zu Zielen im Umland), tagsüber mit Kondensstreifen, nachts mit Positionslichtern.
+ * Die Anzahl wächst mit der Stufe der Flugkontrolle und der Zahl der Städte.
+ */
+function buildAirTraffic(dna, uniforms, level) {
+  if (level <= 0) return null;
+  const dev = uniforms.uDev.value;
+  const cities = settlementsFor(dna).filter((s) => dev >= s[3]).map((s) => new THREE.Vector3(s[0], s[1], s[2]).normalize());
+  if (!cities.length) return null;
+  const rnd = seeded((dna.seed ?? 7) ^ 0xa1f7);
+  const n = Math.min(MAX_FLIGHTS, Math.round(level * FLIGHTS_PER_LEVEL * (1 + 0.5 * (cities.length - 1))));
+  const ALT = 1.008, TRAIL = 10, TRAIL_RAD = 0.07;
+  const flights = [];
+  for (let i = 0; i < n; i++) {
+    // Hauptstadt als Drehkreuz bevorzugt
+    const a = cities[rnd() < 0.45 ? 0 : Math.floor(rnd() * cities.length)];
+    let b = null;
+    if (cities.length > 1 && rnd() < 0.8) {
+      b = cities[Math.floor(rnd() * cities.length)];
+      if (b === a) b = null;
+    }
+    if (!b) {
+      // Ziel im Umland bzw. auf anderen Kontinenten: zufällige Richtung, 0,3–1,2 rad entfernt
+      const t = new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).cross(a).normalize();
+      b = a.clone().applyAxisAngle(t, 0.3 + rnd() * 0.9);
+    }
+    const omega = Math.acos(Math.max(-1, Math.min(1, a.dot(b))));
+    if (omega < 0.05) continue;
+    flights.push({ a, b, omega, dur: 12 + omega * 26 + rnd() * 6, phase: rnd() * 10 });
+  }
+  if (!flights.length) return null;
+  const m = flights.length;
+
+  const trailPos = new Float32Array(m * (TRAIL - 1) * 2 * 3);
+  const trailFade = new Float32Array(m * (TRAIL - 1) * 2);
+  const trailAlpha = new Float32Array(m * (TRAIL - 1) * 2);
+  for (let i = 0; i < m; i++) {
+    for (let k = 0; k < TRAIL - 1; k++) {
+      const o = (i * (TRAIL - 1) + k) * 2;
+      trailFade[o] = k / (TRAIL - 1);
+      trailFade[o + 1] = (k + 1) / (TRAIL - 1);
+    }
+  }
+  const headPos = new Float32Array(m * 3);
+  const headAlpha = new Float32Array(m);
+  const headPhase = Float32Array.from(flights, (f) => f.phase % 1);
+
+  // Punktgröße in Bildschirmpixeln: mit der Pixeldichte des Renderers skalieren
+  const px = 2.8 * Math.min(globalThis.devicePixelRatio || 1, qualityParams().pr);
+  const common = { uSun: uniforms.uSun, uTime: uniforms.uTime, uPx: { value: px } };
+  const trailGeo = new THREE.BufferGeometry();
+  trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3).setUsage(THREE.DynamicDrawUsage));
+  trailGeo.setAttribute('aFade', new THREE.BufferAttribute(trailFade, 1));
+  trailGeo.setAttribute('aAlpha', new THREE.BufferAttribute(trailAlpha, 1).setUsage(THREE.DynamicDrawUsage));
+  trailGeo.setAttribute('aPhase', new THREE.BufferAttribute(new Float32Array(trailFade.length), 1));
+  const trails = new THREE.LineSegments(trailGeo, new THREE.ShaderMaterial({
+    vertexShader: AIR_VERT, fragmentShader: AIR_FRAG, uniforms: common,
+    transparent: true, depthWrite: false, blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+  }));
+  const headGeo = new THREE.BufferGeometry();
+  headGeo.setAttribute('position', new THREE.BufferAttribute(headPos, 3).setUsage(THREE.DynamicDrawUsage));
+  headGeo.setAttribute('aFade', new THREE.BufferAttribute(new Float32Array(m), 1));
+  headGeo.setAttribute('aAlpha', new THREE.BufferAttribute(headAlpha, 1).setUsage(THREE.DynamicDrawUsage));
+  headGeo.setAttribute('aPhase', new THREE.BufferAttribute(headPhase, 1));
+  const heads = new THREE.Points(headGeo, new THREE.ShaderMaterial({
+    vertexShader: AIR_VERT, fragmentShader: AIR_FRAG, uniforms: common, defines: { HEAD: '' },
+    transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, // vormultipliziert, additiv
+  }));
+  trails.frustumCulled = false;
+  heads.frustumCulled = false;
+  const group = new THREE.Group();
+  group.add(trails, heads);
+
+  const out = new THREE.Vector3();
+  // Punkt auf dem Großkreis von a nach b (s = 0 … 1, rückwärts bei ungeraden Umläufen)
+  const at = (f, s, back) => {
+    const u = back ? 1 - s : s;
+    const w = Math.sin(f.omega);
+    out.copy(f.a).multiplyScalar(Math.sin((1 - u) * f.omega) / w).addScaledVector(f.b, Math.sin(u * f.omega) / w);
+    return out.multiplyScalar(ALT);
+  };
+  return {
+    group,
+    update(t) {
+      for (let i = 0; i < m; i++) {
+        const f = flights[i];
+        const cyc = t / f.dur + f.phase;
+        const c = Math.floor(cyc);
+        const s = cyc - c;
+        const back = (c & 1) === 1;
+        const env = Math.min(1, s / 0.06, (1 - s) / 0.06);
+        headAlpha[i] = env;
+        at(f, s, back).toArray(headPos, i * 3);
+        const ds = TRAIL_RAD / f.omega / (TRAIL - 1);
+        for (let k = 0; k < TRAIL - 1; k++) {
+          const o = (i * (TRAIL - 1) + k) * 2;
+          at(f, Math.max(0, s - k * ds), back).toArray(trailPos, o * 3);
+          at(f, Math.max(0, s - (k + 1) * ds), back).toArray(trailPos, (o + 1) * 3);
+          trailAlpha[o] = env;
+          trailAlpha[o + 1] = env;
+        }
+      }
+      trailGeo.attributes.position.needsUpdate = true;
+      trailGeo.attributes.aAlpha.needsUpdate = true;
+      headGeo.attributes.position.needsUpdate = true;
+      headGeo.attributes.aAlpha.needsUpdate = true;
+    },
   };
 }
 
@@ -396,22 +563,22 @@ let thumbRenderer = null;
 let thumbScene = null;
 let thumbCamera = null;
 const memCache = new Map();
-const THUMB_VERSION = 8;
+const THUMB_VERSION = 9;
 
-function thumbKey(dna, dev, size, style) {
-  return `aet.thumb.${THUMB_VERSION}.${dna.seed}.${dna.type}.${dev}.${styleValue(style)}.${size}`;
+function thumbKey(dna, dev, size, style, sats) {
+  return `aet.thumb.${THUMB_VERSION}.${dna.seed}.${dna.type}.${dev}.${styleValue(style)}.${sats}.${size}`;
 }
 
 /**
  * Rendert ein statisches Vorschaubild (Data-URL) mit einer gemeinsam genutzten WebGL-Instanz
  * und speichert es im Asset-Cache (Speicher + localStorage).
  * development: Entwicklungswert (1,0 … 8,0); bewohnte Planeten zeigen die Hauptstadt an der Abendgrenze.
- * style: Siedlungsstil des Volkes (siehe buildPlanetGroup).
+ * style: Siedlungsstil des Volkes (siehe buildPlanetGroup); satellites: Stufe Satellitentechnik.
  */
-export function planetThumbnail(dna, { size = 96, development = 0, style } = {}) {
+export function planetThumbnail(dna, { size = 96, development = 0, style, satellites = 0 } = {}) {
   if (dna.type === 'asteroid_belt') return beltThumb(size);
   const dev = development >= 1 ? Math.round(development * 10) / 10 : 0; // 0,1-Schritte begrenzen den Cache
-  const key = thumbKey(dna, dev, size, style);
+  const key = thumbKey(dna, dev, size, style, satellites);
   if (memCache.has(key)) return memCache.get(key);
   try {
     const stored = localStorage.getItem(key);
@@ -428,7 +595,7 @@ export function planetThumbnail(dna, { size = 96, development = 0, style } = {})
   const hasRing = !!dna.ring;
   thumbCamera.position.set(0, 0, hasRing ? 4.6 + dna.ring.outer * 0.9 : 4.1);
   thumbCamera.lookAt(0, 0, 0);
-  const p = buildPlanetGroup(dna, { quality: { seg: 64, oct: 5, pr: 1 }, development: dev, style });
+  const p = buildPlanetGroup(dna, { quality: { seg: 64, oct: 5, pr: 1 }, development: dev, style, satellites, static: true });
   p.group.rotation.x = 0.15;
   thumbScene.add(p.group);
   if (p.capital) p.uniforms.uSun.value.copy(THUMB_SUN);

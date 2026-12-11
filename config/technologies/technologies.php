@@ -16,6 +16,8 @@ declare(strict_types=1);
  * Forschungspunkte (research_points) werden imperiumsweit aus allen Kolonien gebucht,
  * übrige Kosten aus der Kolonie, die den Auftrag erteilt.
  * tier: Spalte im grafischen Baum (nur Darstellung; muss größer sein als die aller Voraussetzungen).
+ * visual: optional, sichtbare Infrastruktur auf den Planeten des Imperiums (docs/GRAPHICS.md):
+ *   'satellites' = Satelliten im Orbit je Stufe, 'air_traffic' = Flugverkehr je Stufe.
  */
 return [
     'version' => 1,
@@ -51,6 +53,15 @@ return [
             'time' => 360, 'time_factor' => 1.55, 'max_level' => 10,
             'requires' => ['technologies' => ['basic_science' => 1], 'buildings' => []],
             'effects' => ['modifiers' => ['agriculture_output' => 0.05]],
+        ],
+        'flight_control' => [
+            'name' => 'Flugkontrolle', 'area' => 'aviation', 'tier' => 1,
+            'description' => 'Radar, Funkfeuer und Luftraumordnung. Luftfracht verbindet die Industrie: Jede Stufe erhöht den Flugverkehr und steigert die Leistung aller Industrieanlagen. Voraussetzung für die Raumfahrt.',
+            'cost' => ['research_points' => 80, 'metal' => 100, 'crystals' => 60], 'cost_factor' => 1.7,
+            'time' => 300, 'time_factor' => 1.5, 'max_level' => 5,
+            'requires' => ['technologies' => ['basic_science' => 1], 'buildings' => []],
+            'effects' => ['modifiers' => ['industry_output' => 0.02]],
+            'visual' => 'air_traffic',
         ],
         'logistics' => [
             'name' => 'Logistik', 'area' => 'logistics', 'tier' => 1,
@@ -113,8 +124,17 @@ return [
             'description' => 'Orbitale Fertigung, Lebenserhaltung und Überlichtantrieb. Schaltet die Orbitalwerft und erste Schiffe frei; jede Stufe beschleunigt den Schiffbau.',
             'cost' => ['research_points' => 200, 'metal' => 300, 'crystals' => 200], 'cost_factor' => 1.85,
             'time' => 600, 'time_factor' => 1.6, 'max_level' => 6,
-            'requires' => ['technologies' => ['basic_science' => 2, 'materials_science' => 1], 'buildings' => []],
+            'requires' => ['technologies' => ['basic_science' => 2, 'materials_science' => 1, 'flight_control' => 1], 'buildings' => []],
             'effects' => ['modifiers' => ['ship_build_speed' => 0.05]],
+        ],
+        'satellite_technology' => [
+            'name' => 'Satellitentechnik', 'area' => 'communications', 'tier' => 2,
+            'description' => 'Kommunikations-, Navigations- und Wettersatelliten. Jede Stufe bringt weitere Satelliten in den Orbit aller Kolonien: Schneller Datenaustausch beschleunigt Forschung und Bauplanung, Wetterbeobachtung verbessert die Ernten.',
+            'cost' => ['research_points' => 150, 'metal' => 120, 'crystals' => 160], 'cost_factor' => 1.32,
+            'time' => 480, 'time_factor' => 1.28, 'max_level' => 20,
+            'requires' => ['technologies' => ['basic_science' => 2, 'flight_control' => 1], 'buildings' => []],
+            'effects' => ['modifiers' => ['research_output' => 0.01, 'build_speed' => 0.01, 'agriculture_output' => 0.01]],
+            'visual' => 'satellites',
         ],
         'colonization' => [
             'name' => 'Kolonisierung', 'area' => 'colonization', 'tier' => 3,

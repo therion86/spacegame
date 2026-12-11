@@ -173,6 +173,32 @@ final class ResearchTest extends GameTestCase
         self::assertNotContains('REQUIRES_TECHNOLOGY', $unmet());
     }
 
+    public function testFlightControlGatesSpaceflightAndOrbitalInfrastructureIsVisible(): void
+    {
+        $f = $this->foundedWorld();
+        $this->setTech($f['empire_id'], 'basic_science', 2);
+        $this->setTech($f['empire_id'], 'materials_science', 1);
+        $unmet = fn (string $id) => array_column(array_column($this->app->research->overview($f['empire_id'], 1, self::T0)['technologies'], null, 'id')[$id]['unmet'], 'message');
+        self::assertSame(['Flugkontrolle Stufe 1 erforderlich'], $unmet('space_engineering'));
+        self::assertSame(['Flugkontrolle Stufe 1 erforderlich'], $unmet('satellite_technology'));
+
+        $view = fn () => $this->app->colonies->view($f['colony_id'], self::T0)['orbital'];
+        self::assertSame(['satellites' => 0, 'air_traffic' => 0], $view());
+        $this->setTech($f['empire_id'], 'flight_control', 3);
+        $this->setTech($f['empire_id'], 'satellite_technology', 7);
+        self::assertSame([], $unmet('space_engineering'));
+        self::assertSame(['satellites' => 7, 'air_traffic' => 3], $view());
+
+        // Satellitentechnik: +1 % Forschung, Bautempo und Landwirtschaft je Stufe; Flugkontrolle +2 % Industrie
+        $mods = $this->app->colonies->technologyModifiers(['satellite_technology' => 7, 'flight_control' => 3]);
+        self::assertEqualsWithDelta(0.07, $mods['research_output'], 1e-9);
+        self::assertEqualsWithDelta(0.07, $mods['build_speed'], 1e-9);
+        self::assertEqualsWithDelta(0.07, $mods['agriculture_output'], 1e-9);
+        self::assertEqualsWithDelta(0.06, $mods['industry_output'], 1e-9);
+        self::assertSame(20, $this->app->content->technology('satellite_technology')['max_level']);
+        self::assertSame(5, $this->app->content->technology('flight_control')['max_level']);
+    }
+
     public function testBuildSpeedAndStorageBonuses(): void
     {
         $f = $this->foundedWorld();

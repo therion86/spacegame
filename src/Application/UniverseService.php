@@ -7,6 +7,7 @@ namespace Aeternis\Application;
 use Aeternis\Domain\GameException;
 use Aeternis\GameEngine\Content;
 use Aeternis\Infrastructure\Database\Database;
+use Aeternis\Research\VisibleInfrastructure;
 use Aeternis\Species\Habitability;
 use Aeternis\Universe\Coordinate;
 use Aeternis\Universe\UniverseGenerator;
@@ -176,6 +177,17 @@ final class UniverseService
         ) as $r) {
             $owners[$r['coord']] = $r;
         }
+        // Sichtbare Infrastruktur je Imperium (Satelliten, Flugverkehr): von außen beobachtbar
+        $techLevels = [];
+        $empireIds = array_values(array_unique(array_map(static fn (array $o): int => (int) $o['empire_id'], $owners)));
+        if ($empireIds !== []) {
+            foreach ($this->db->fetchAll(
+                'SELECT empire_id, technology_id, level FROM empire_technologies WHERE empire_id IN (' . implode(',', array_fill(0, count($empireIds), '?')) . ')',
+                $empireIds,
+            ) as $r) {
+                $techLevels[(int) $r['empire_id']][(string) $r['technology_id']] = (int) $r['level'];
+            }
+        }
         foreach ($sys['bodies'] as $b) {
             $hab = Habitability::evaluate($species, $b);
             $owner = $owners[$b['coord']] ?? null;
@@ -189,6 +201,7 @@ final class UniverseService
                 'colony_name' => $owner['colony_name'],
                 'is_homeworld' => (int) $owner['is_homeworld'] === 1,
                 'development_stage' => (int) $owner['development_stage'],
+                'orbital' => VisibleInfrastructure::fromLevels($this->content->technologies(), $techLevels[(int) $owner['empire_id']] ?? []),
             ];
             $b['homeworld_eligible'] = $setup && $owner === null && $this->homeworldEligible($species, $b, $hab);
             foreach ($b['moons'] as $i => $m) {

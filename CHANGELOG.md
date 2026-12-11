@@ -2,6 +2,21 @@
 
 Alle nennenswerten Änderungen. Format angelehnt an „Keep a Changelog“, Versionierung nach SemVer.
 
+## [0.4.4] – 2026-12-11
+
+### Hinzugefügt
+- Forschung **Flugkontrolle** (5 Stufen):
+  - Industrie +2 % je Stufe;
+  - Terraner-Planeten bekommen Flugverkehr zwischen ihren Städten, mehr Flüge mit jeder Stufe, tagsüber als Kondensstreifen, nachts mit Positions- und Blinklichtern.
+- Forschung **Satellitentechnik** (20 Stufen, setzt Flugkontrolle 1 voraus):
+  - Forschung, Bautempo und Landwirtschaft je +1 % pro Stufe;
+  - je Stufe kreisen 7 Satelliten mehr um alle Kolonien des Imperiums.
+- API: Feld `orbital` (`satellites`, `air_traffic`) in der Kolonieansicht und beim Besitzer in der Systemansicht.
+
+### Geändert
+- Raumfahrttechnik verlangt zusätzlich Flugkontrolle Stufe 1. Bereits erforschte Stufen bleiben erhalten.
+- Satelliten erscheinen nicht mehr automatisch ab Entwicklungsstufe 3, sondern nur noch durch Satellitentechnik. Der Orbitalring ab Stufe 7 bleibt.
+
 ## [0.4.3] – 2026-12-11
 
 ### Hinzugefügt

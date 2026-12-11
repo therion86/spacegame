@@ -14,6 +14,9 @@ namespace Aeternis\Research;
  */
 final class TechTree
 {
+    /** Sichtbare Infrastruktur, die Technologien auf den Planeten zeigen dürfen (Schlüssel `visual`). */
+    public const VISUALS = ['satellites', 'air_traffic'];
+
     /**
      * @param array<string, array<string, mixed>> $technologies
      * @param array<string, array<string, mixed>> $buildings
@@ -29,6 +32,9 @@ final class TechTree
             }
             if ((int) $t['max_level'] < 1) {
                 throw new \RuntimeException("Technologie $id: max_level muss ≥ 1 sein");
+            }
+            if (isset($t['visual']) && !in_array($t['visual'], self::VISUALS, true)) {
+                throw new \RuntimeException("Technologie $id: unbekannte Darstellung {$t['visual']}");
             }
             foreach (array_keys((array) $t['cost']) as $res) {
                 if (!isset($resources[$res])) {
