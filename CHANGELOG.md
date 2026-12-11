@@ -2,6 +2,17 @@
 
 Alle nennenswerten Änderungen. Format angelehnt an „Keep a Changelog“, Versionierung nach SemVer.
 
+## [0.4.3] – 2026-12-11
+
+### Hinzugefügt
+- Brücken und Dämme verbinden die Plattformen der Seestädte, nachts als Lichterketten.
+- Hochhäuser in Innenstädten und dichten Plattformmitten:
+  - tagsüber Glasdächer mit Schatten, die mit dem Sonnenstand länger werden;
+  - nachts Fensterlicht und rot blinkende Flugwarnlichter.
+
+### Geändert
+- Seeplattformen bleiben kleiner, damit Kanäle für die Brücken frei bleiben. Plattformstädte sind unregelmäßig statt kreisrund, einzelne verstreute Plattformen an Küsten entfallen.
+
 ## [0.4.2] – 2026-12-11
 
 ### Geändert

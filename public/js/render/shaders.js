@@ -70,8 +70,11 @@ export const PLANET_VERT = /* glsl */`
 varying vec3 vObj;
 varying vec3 vWorldPos;
 varying vec3 vNormalW;
+varying vec3 vSunObj;
+uniform vec3 uSun;
 void main(){
   vObj = position;
+  vSunObj = vec3(dot(modelMatrix[0].xyz, uSun), dot(modelMatrix[1].xyz, uSun), dot(modelMatrix[2].xyz, uSun));
   vec4 wp = modelMatrix * vec4(position,1.0);
   vWorldPos = wp.xyz;
   vNormalW = normalize(mat3(modelMatrix) * normal);
@@ -104,6 +107,7 @@ uniform float uPollution;
 varying vec3 vObj;
 varying vec3 vWorldPos;
 varying vec3 vNormalW;
+varying vec3 vSunObj;
 ${NOISE}
 
 // Zellmuster (Abstand zum nächsten Zellpunkt) für Kuppeln
@@ -140,6 +144,27 @@ float towns(vec3 x, float prob, float rad){
   return v;
 }
 
+// Hochhäuser: x = Dach, y = Schatten (vom Turm weg, Länge len·Höhe in Zellbreiten), z = Flugwarnlicht
+vec3 towers(vec3 x, float prob, vec3 away, float len, float t){
+  vec3 i = floor(x), f = fract(x);
+  float roof = 0.0, shade = 0.0, beacon = 0.0;
+  for (int u = -1; u <= 1; u++) for (int v = -1; v <= 1; v++) for (int w = -1; w <= 1; w++) {
+    vec3 g = vec3(float(u), float(v), float(w));
+    vec3 k = hash33(i + g + 41.7);
+    if (k.z > prob) continue;
+    vec3 d = f - (g + hash33(i + g + 5.3) * 0.6 + 0.2);
+    float hgt = 0.3 + 0.7 * k.x;
+    float r = 0.14 + 0.12 * k.y;
+    roof = max(roof, smoothstep(r, r * 0.6, length(d)));
+    float along = dot(d, away);
+    float across = length(d - away * along);
+    float L = min(len * hgt, 1.4);
+    shade = max(shade, smoothstep(r, r * 0.5, across) * step(0.0, along) * smoothstep(L, L * 0.6, along));
+    if (k.x > 0.6) beacon = max(beacon, (smoothstep(0.07, 0.0, length(d)) + exp(-dot(d, d) / 0.012) * 0.45) * step(0.62, fract(t * 0.45 + k.y * 7.0)));
+  }
+  return vec3(roof, shade * (1.0 - roof), beacon);
+}
+
 vec3 ramp(float t){
   vec3 c = mix(cLow, cMid, smoothstep(0.0, 0.35, t));
   c = mix(c, cHigh, smoothstep(0.35, 0.7, t));
@@ -164,6 +189,10 @@ void main(){
   float density = 1.0;    // großräumige Schwankung der Lichtdichte
   float core = 0.0;       // Innenstädte der gegründeten Städte (realistischer Stil)
   float lightT = -1.0;    // Nachtlicht im realistischen Stil (−1 = Standardlichter)
+  float bridges = 0.0;    // Brücken zwischen Seeplattformen
+  float seaCore = 0.0;    // dichte Plattformmitte (Hochhäuser)
+  float towerLit = 0.0;   // Hochhausdächer (nachts Fensterlicht)
+  float beacon = 0.0;     // rote Flugwarnlichter
 
   if (uMode == 1) {
     // ---------------- Gasriese: Bänder, Turbulenz, Sturm
@@ -277,7 +306,7 @@ void main(){
       if (uMarine * sprawl > 0.01) {
         // einzelne Arkologie-Inseln auf offener See statt flächiger Decks
         float arc = towns(p * 7.0 + uOffset * 0.5, uMarine * sprawl * 0.75, 0.34);
-        seaUrban = max(seaUrban, smoothstep(0.08, 0.45, arc) * 0.9);
+        seaUrban = max(seaUrban, smoothstep(0.08, 0.45, arc + jit * 0.3) * 0.9);
       }
       seaUrban *= openWater;
 
@@ -325,17 +354,40 @@ void main(){
       // Plattformen: runde Schwimmdecks um zufällige Ankerpunkte; zur Stadtmitte hin größer,
       // bis sie zu zusammenhängenden Flächen verschmelzen. Hell gerandet, dazwischen offenes Wasser.
       if (seaUrban > 0.01) {
-        float rad = mix(0.2, 0.72, seaUrban);
+        float rad = mix(0.22, 0.44, seaUrban);
         float cdS = cellDist(p * 60.0 + uOffset * 2.0);
-        float pad = smoothstep(rad, rad - 0.04, cdS);
+        float pad = smoothstep(rad, rad - 0.04, cdS) * smoothstep(0.03, 0.15, seaUrban);
+        // Brücken: zwei geschwungene Dammnetze verbinden die Plattformen, sobald die Seestadt zusammenwächst
+        float b1 = 1.0 - abs(snoise(p * 38.0 + uOffset * 2.0));
+        float b2 = 1.0 - abs(snoise(p * 61.0 - uOffset * 1.7));
+        bridges = max(smoothstep(0.955, 0.985, b1), smoothstep(0.975, 0.993, b2) * 0.6) * (1.0 - pad) * smoothstep(0.08, 0.25, seaUrban);
+        seaCore = pad * smoothstep(0.45, 0.85, seaUrban);
         float rimS = pad * smoothstep(rad - 0.08, rad - 0.02, cdS);
         float roofs = snoise(p * 420.0 + uOffset) * 0.5 + 0.5;
         vec3 deck = mix(vec3(0.38, 0.42, 0.46), vec3(0.55, 0.58, 0.6), roofs);
         deck = mix(deck, vec3(0.3, 0.42, 0.3), smoothstep(0.65, 0.85, roofs) * 0.6);   // Dachgärten
         deck = mix(deck, vec3(0.82, 0.85, 0.88), rimS);
         albedo = mix(albedo, deck, pad * 0.92);
-        water *= 1.0 - pad;
+        albedo = mix(albedo, vec3(0.62, 0.64, 0.66), bridges * 0.85);
+        water *= (1.0 - pad) * (1.0 - bridges);
         urban = max(urban, pad * mix(0.55, 1.0, seaUrban));
+      }
+
+      // Hochhäuser in Innenstädten und dichten Plattformmitten: helle Glasdächer mit Schatten, die zur
+      // Tag-Nacht-Grenze hin länger werden; nachts Fensterlicht und rot blinkende Flugwarnlichter
+      float towerZone = max(core * buildable * (1.0 - uDomes), seaCore) * smoothstep(0.12, 0.35, uDev);
+      if (towerZone > 0.05) {
+        vec3 sunO = normalize(vSunObj);
+        float elev = dot(p, sunO);
+        vec3 sunT = sunO - p * elev;
+        float st = length(sunT);
+        sunT = st > 1e-4 ? sunT / st : vec3(0.0);
+        float shadowLen = clamp(sqrt(max(0.0, 1.0 - elev * elev)) / max(elev, 0.1), 0.0, 8.0) * 0.35;
+        vec3 tw = towers(p * 55.0 + uOffset * 3.0, smoothstep(0.05, 0.6, towerZone) * (0.3 + uDev * 0.5), -sunT, shadowLen, uTime);
+        albedo = mix(albedo, vec3(0.74, 0.78, 0.82), tw.x * 0.9);
+        albedo *= 1.0 - tw.y * 0.65 * step(0.0, elev);
+        towerLit = tw.x;
+        beacon = tw.z;
       }
       float lane = 1.0 - abs(snoise(p * 26.0 + uOffset * 2.3));
       roads = smoothstep(0.965, 0.992, lane) * reach * buildable * smoothstep(0.18, 0.35, uDev);
@@ -402,6 +454,11 @@ void main(){
     vec3 lc = mix(vec3(1.0, 0.64, 0.28), vec3(0.98, 0.9, 0.8), smoothstep(0.35, 0.9, uDev));
     color += lc * glow * night * (0.95 + uDev * 0.35);
   }
+
+  // Brücken als Lichterketten, Hochhausfenster, rot blinkende Flugwarnlichter
+  float beadsB = 0.45 + 0.55 * smoothstep(0.0, 0.6, snoise(p * 520.0 + uOffset));
+  color += vec3(1.0, 0.85, 0.6) * (bridges * beadsB * 0.7 + towerLit * 0.5) * night;
+  color += vec3(1.0, 0.1, 0.06) * beacon * (0.5 + night * 3.0);
 
   // Emission (Lava, Kristalle)
   color += emissiveColor * emissive * (0.35 + night * 0.9);

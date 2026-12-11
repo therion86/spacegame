@@ -36,7 +36,7 @@ Damit Städte nie im Meer stehen, rechnet `settlements.js` das Landrauschen des 
 
 | Umwelt | Erkennung | Darstellung |
 |---|---|---|
-| Wasserreich | Landanteil < 35 % → `marine` steigt bis 1 (reine Wasserwelt) | Ein Teil der Städte (bei Wasserwelten alle) entsteht als **Seestadt** im Flachwasser: runde Schwimmplattformen um zufällige Ankerpunkte (Zellmuster), zur Stadtmitte hin größer, bis sie verschmelzen; heller Rand, Dachgärten, offenes Wasser dazwischen, nachts beleuchtet. Ab Wert ≈ 3,8 auf allen Welten **Landgewinnung** im Flachwasser vor besiedelten Küsten; auf Wasserwelten in späten Stufen einzelne schwimmende Arkologie-Inseln auch auf offener See. Die Hauptstadt liegt immer an Land, sofern es Land gibt. |
+| Wasserreich | Landanteil < 35 % → `marine` steigt bis 1 (reine Wasserwelt) | Ein Teil der Städte (bei Wasserwelten alle) entsteht als **Seestadt** im Flachwasser: runde Schwimmplattformen um zufällige Ankerpunkte (Zellmuster), zur Stadtmitte hin größer, bis sie verschmelzen; heller Rand, Dachgärten, Kanäle dazwischen. **Brücken und Dämme** (zwei geschwungene Rauschnetze) verbinden die Plattformen, sobald die Seestadt zusammenwächst; nachts Lichterketten. Ab Wert ≈ 3,8 auf allen Welten **Landgewinnung** im Flachwasser vor besiedelten Küsten; auf Wasserwelten in späten Stufen einzelne schwimmende Arkologie-Inseln auch auf offener See. Die Hauptstadt liegt immer an Land, sofern es Land gibt. |
 | Lebensfeindlich | Ödland, Zwerg, Giftwelt, Vulkanwelt, Atmosphäre < 0,1 oder Temperatur < 190 K / > 370 K | **Kuppelstädte**: einzelne Glaskuppeln mit hellem Rand statt offener Bebauung, keine Felder. |
 | Trocken | Wüste oder > 315 K bei über 70 % Land | **Solarparks** in Reihen statt Felder im Umland. |
 | Eiswelt | Typ Eis oder < 230 K | Eisflächen sind bebaubar, Städte entstehen auch in hohen Breiten. |
@@ -55,6 +55,14 @@ Jede Spezies kann in `config/species/species.php` einen `settlement_style` festl
 | `realistic` | Terraner | gedämpftes Grau-Beige mit grünen Vororten, nur die Innenstädte fallen auf; Flickenteppich aus Feldern (Grün, Oliv, Ocker) im Tiefland | helle, leicht weißere Innenstädte mit fraktalem Abfall; verstreute Klein- und Dörfer (`towns()`: je Zelle höchstens ein Ort, dichter an Küsten und im Tiefland); Autobahnen als Lichterketten; Natriumgelb, das mit der Entwicklung weißer wird |
 
 Auf lebensfeindlichen Welten bauen auch Terraner Kuppelstädte. Die Spezies eines fremden Planeten kommt aus `owner.species_id` der Systemantwort.
+
+### Hochhäuser
+
+In Innenstädten (Stadtkerne an Land) und in dichten Plattformmitten stehen ab Entwicklungswert ≈ 2 Hochhäuser (`towers()`, Zellmuster, Dichte wächst mit der Entwicklung). Sichtbar sind sie so, wie man sie aus dem Orbit sieht:
+- **Tag:** helle Glasdächer mit Schatten, die von der Sonne weg fallen. Die Schattenlänge folgt dem Sonnenstand (Kotangens der Sonnenhöhe, begrenzt) und wird zur Tag-Nacht-Grenze hin länger. Die Sonnenrichtung kommt als `vSunObj` (transponierte Modellrotation · `uSun`) aus dem Vertex-Shader.
+- **Nacht:** Fensterlicht und rot blinkende Flugwarnlichter auf den höchsten Türmen (`uTime`).
+
+Echte 3D-Türme wären bei der größten Zoomstufe (etwa halber Planet im Bild) nur Nadeln; deshalb bleibt es eine Darstellung im Oberflächen-Shader. Kuppelwelten haben keine Hochhäuser.
 
 ### Tag und Nacht
 
@@ -82,5 +90,6 @@ Playwright rendert im Container mit SwiftShader (Software-WebGL): Hauptmenü-Pla
 
 - Sonnensystemansicht bei 12 Planeten und schmalem Fenster: Ringplaneten und Beschriftungen können sich überlappen.
 - Software-Rendering (ohne GPU) erzeugt Vorschaubilder spürbar langsamer.
+- Hochhäuser sind auch bei größter Zoomstufe nur wenige Pixel groß; in kleinen Vorschaubildern fallen sie nicht auf.
 - Der realistische Stil arbeitet mit Rauschen auf Planetenmaßstab; in starker Vergrößerung bleiben einzelne Orte unscharfe Lichtpunkte.
 - Keine Normal-/Texture-Maps, keine echte Volumenstreuung; die Atmosphäre ist eine Näherung.
