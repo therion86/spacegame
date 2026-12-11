@@ -169,7 +169,7 @@ final class UniverseService
         }
         $owners = [];
         foreach ($this->db->fetchAll(
-            'SELECT b.coord, c.id AS colony_id, c.name AS colony_name, c.is_homeworld, c.development_stage, e.id AS empire_id, e.name AS empire_name, e.color_primary
+            'SELECT b.coord, c.id AS colony_id, c.name AS colony_name, c.is_homeworld, c.development_stage, e.id AS empire_id, e.name AS empire_name, e.color_primary, e.species_id
                FROM celestial_bodies b JOIN colonies c ON c.body_id = b.id JOIN empires e ON e.id = c.empire_id
               WHERE b.world_id = ? AND b.coord LIKE ?',
             [(int) $world['id'], $sys['coord'] . '/%'],
@@ -183,6 +183,7 @@ final class UniverseService
             $b['owner'] = $owner === null ? null : [
                 'empire_id' => (int) $owner['empire_id'],
                 'empire_name' => $owner['empire_name'],
+                'species_id' => $owner['species_id'],
                 'color' => $owner['color_primary'],
                 'colony_id' => (int) $owner['colony_id'] === 0 ? null : ((int) $owner['empire_id'] === (int) $empire['id'] ? (int) $owner['colony_id'] : null),
                 'colony_name' => $owner['colony_name'],

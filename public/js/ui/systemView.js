@@ -2,6 +2,7 @@
 import { h, svg, clear, whenIdle } from '../core/dom.js';
 import { planetThumbnail } from '../render/planet.js';
 import { t } from '../core/i18n.js';
+import { state } from '../core/router.js';
 
 export class SystemView {
   constructor(container, { onSelect } = {}) {
@@ -115,7 +116,8 @@ export class SystemView {
       if (job !== this._jobs) return;
       const item = queue.shift();
       if (!item) return;
-      const url = planetThumbnail(item.b, { size: 128, stage: item.b.owner?.development_stage || 0 });
+      const owner = item.b.owner;
+      const url = planetThumbnail(item.b, { size: 128, development: owner?.development_stage || 0, style: state.meta?.species?.[owner?.species_id]?.settlement_style });
       for (const el of item.els) {
         if (el instanceof SVGElement) el.setAttribute('href', url); else el.src = url;
       }

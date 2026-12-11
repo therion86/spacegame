@@ -27,6 +27,8 @@ const NAV = [
 const stageName = (n) => state.meta.development_stages?.[n] || '';
 /** Stetiger Entwicklungswert einer Kolonie (1,0 … 8,0) für den Planetenrenderer. */
 const devValue = (c) => c?.development?.value ?? c?.development_stage ?? 0;
+/** Siedlungsstil einer Spezies (z. B. 'realistic' für Terraner). */
+const styleOf = (speciesId) => state.meta?.species?.[speciesId]?.settlement_style;
 const TOPBAR_RES = ['metal', 'crystals', 'water', 'food', 'deuterium', 'noble_gases', 'rare_earths', 'alloys', 'microchips', 'research_points'];
 
 export class GameScreen {
@@ -327,7 +329,7 @@ export class GameScreen {
         h('div', { class: 'cc-sub' }, c.is_homeworld ? 'Heimatplanet · geschützt' : t('planetTypes.' + c.body_type)));
       this.strip.append(chip);
       if (c.id === this.colonyId && this.colony) {
-        whenIdle(() => { img.src = planetThumbnail(this.colony.planet, { size: 128, development: devValue(this.colony) }); });
+        whenIdle(() => { img.src = planetThumbnail(this.colony.planet, { size: 128, development: devValue(this.colony), style: styleOf(this.world.empire.species_id) }); });
       }
     }
     this.strip.append(h('div', { class: 'faint', style: { fontSize: '0.8rem', padding: '0 10px' } }, 'Kolonisierung weiterer Planeten: Phase 2'));
@@ -390,7 +392,7 @@ export class GameScreen {
     const info = h('div', { class: 'overview-info' });
     this.main.append(h('div', { class: 'overview' }, stage, info));
     const pv = new PlanetView(stage, { fill: 0.82 });
-    pv.setPlanet(p, { development: devValue(c), clock: serverNow, speed: this.world.speed });
+    pv.setPlanet(p, { development: devValue(c), style: styleOf(this.world.empire.species_id), clock: serverNow, speed: this.world.speed });
     pv.start();
     this.disposables.push(pv);
     const dv = c.development;
@@ -460,7 +462,7 @@ export class GameScreen {
     const tbl = h('table', { class: 'data' }, h('tr', {}, ['', 'Kolonie', 'Koordinate', 'Typ', 'Entwicklung', 'Status'].map((x) => h('th', {}, x))));
     for (const c of this.world.colonies) {
       const img = h('img', { alt: '', width: 40, height: 40 });
-      if (c.id === this.colonyId && this.colony) img.src = planetThumbnail(this.colony.planet, { size: 128, development: devValue(this.colony) });
+      if (c.id === this.colonyId && this.colony) img.src = planetThumbnail(this.colony.planet, { size: 128, development: devValue(this.colony), style: styleOf(this.world.empire.species_id) });
       tbl.append(h('tr', { style: { cursor: 'pointer' }, onclick: () => navigate(`#/w/${this.worldId}/overview/${c.id}`) },
         h('td', {}, img), h('td', {}, c.name), h('td', { class: 'mono' }, c.coord), h('td', {}, t('planetTypes.' + c.body_type)),
         h('td', {}, stageName(c.development_stage)), h('td', {}, c.is_homeworld ? h('span', { class: 'protect-badge' }, 'Heimatplanet') : 'Kolonie')));
@@ -569,7 +571,7 @@ export class GameScreen {
           b.owner?.colony_id ? h('button', { class: 'btn', onclick: () => navigate(`#/w/${this.worldId}/overview/${b.owner.colony_id}`) }, 'Zur Kolonie') : null));
         if (b.type !== 'asteroid_belt') {
           preview = new PlanetView(pv, { fill: 0.86 });
-          preview.setPlanet(b, { development: b.owner?.development_stage || 0, clock: serverNow, speed: this.world.speed });
+          preview.setPlanet(b, { development: b.owner?.development_stage || 0, style: styleOf(b.owner?.species_id), clock: serverNow, speed: this.world.speed });
           preview.start();
         }
       },

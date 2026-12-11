@@ -33,6 +33,8 @@ return [
             'habitability' => ['terran' => 100, 'ocean' => 85, 'super_earth' => 80, 'desert' => 55, 'ice' => 40, 'toxic' => 15, 'volcanic' => 10, 'barren' => 20, 'crystal' => 30, 'dwarf' => 15],
             'gravity_range' => [0.5, 1.6],
             'temperature_range' => [230, 320],
+            // Darstellung der Siedlungen auf Planeten: 'realistic' (Kernstädte, Dörfer, Autobahnen, Felder) oder 'standard'
+            'settlement_style' => 'realistic',
             'colors' => ['primary' => '#9fc8ff', 'secondary' => '#e8eef6'],
             'design' => 'Funktionale helle Legierungen, Blau und Weiß, elegante technische Strukturen.',
             'special_buildings' => ['Interstellare Akademie', 'Föderationszentrum', 'Xenobiologisches Institut'],

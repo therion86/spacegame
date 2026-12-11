@@ -97,6 +97,11 @@ final class ApiTest extends GameTestCase
         self::assertTrue($cv['colony']['is_homeworld']);
         self::assertGreaterThan(0, $cv['colony']['resources']['metal']['amount']);
 
+        // Besitzerangaben im System enthalten die Spezies (Siedlungsstil der Darstellung)
+        [$s, $sd2] = $this->call('GET', "/api/v1/worlds/$wid/system", null, ['coord' => $sys]);
+        $home = array_values(array_filter($sd2['bodies'], fn ($b) => $b['coord'] === $coord))[0];
+        self::assertSame('elyndra', $home['owner']['species_id']);
+
         [$s, $bd] = $this->call('GET', "/api/v1/colonies/$cid/buildings");
         self::assertSame(200, $s);
         self::assertNotEmpty($bd['buildings']);

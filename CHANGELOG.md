@@ -2,6 +2,20 @@
 
 Alle nennenswerten Änderungen. Format angelehnt an „Keep a Changelog“, Versionierung nach SemVer.
 
+## [0.4.1] – 2026-12-11
+
+Realistischere Städte für die Terraner.
+
+### Hinzugefügt
+- Speziesfeld `settlement_style`. Die Terraner nutzen `realistic`:
+  - nachts helle Innenstädte, verstreute Klein- und Dörfer (dichter an Küsten und im Tiefland) und Autobahnen als Lichterketten, in Natriumgelb, das mit der Entwicklung weißer wird;
+  - tagsüber gedämpfte Stadtflächen mit grünen Vororten und Felder als Flickenteppich.
+- Alle anderen Völker behalten den bisherigen Stil.
+- Die Systemantwort nennt die Spezies des Besitzers (`owner.species_id`), damit fremde Planeten im Stil ihres Volkes erscheinen.
+
+### Behoben
+- Die Vorschaubilder der Sonnensystemansicht zeigten keine Besiedlung, weil der Entwicklungswert unter einem falschen Optionsnamen übergeben wurde.
+
 ## [0.4.0] – 2026-12-10
 
 Phase 2, Schritt 2: Orbitalwerft und erste Schiffe.

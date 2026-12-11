@@ -98,6 +98,7 @@ uniform float uMarine;        // 0..1 Ausweichen aufs Meer (wenig Land)
 uniform float uDomes;         // 1 = lebensfeindlich → Kuppelstädte
 uniform float uArid;          // 1 = Solarparks statt Felder
 uniform float uIceWorld;      // 1 = Eis ist bebaubar
+uniform float uStyle;         // Siedlungsstil: 0 = Standard, 1 = realistisch (Terraner)
 uniform vec3 uSun, uSunColor;
 uniform float uPollution;
 varying vec3 vObj;
@@ -122,6 +123,23 @@ float cellDist(vec3 p){
   return d;
 }
 
+// Verstreute Orte: je Zelle höchstens ein Ort, vorhanden mit Wahrscheinlichkeit prob,
+// Helligkeit fällt gaußförmig vom Ortskern ab (rad = Radius in Zellbreiten).
+float towns(vec3 x, float prob, float rad){
+  vec3 i = floor(x), f = fract(x);
+  float v = 0.0;
+  for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) for (int c = -1; c <= 1; c++) {
+    vec3 g = vec3(float(a), float(b), float(c));
+    vec3 k = hash33(i + g + 17.31);
+    if (k.z > prob) continue;
+    vec3 d = g + hash33(i + g) * 0.8 + 0.1 - f;
+    float size = 0.35 + 0.65 * k.x * k.x;
+    float rr = rad * (0.5 + size);
+    v = max(v, size * exp(-dot(d, d) / (rr * rr)));
+  }
+  return v;
+}
+
 vec3 ramp(float t){
   vec3 c = mix(cLow, cMid, smoothstep(0.0, 0.35, t));
   c = mix(c, cHigh, smoothstep(0.35, 0.7, t));
@@ -144,6 +162,8 @@ void main(){
   float urban = 0.0;      // bebaute Fläche
   float roads = 0.0;      // Verkehrswege zwischen den Städten
   float density = 1.0;    // großräumige Schwankung der Lichtdichte
+  float core = 0.0;       // Innenstädte der gegründeten Städte (realistischer Stil)
+  float lightT = -1.0;    // Nachtlicht im realistischen Stil (−1 = Standardlichter)
 
   if (uMode == 1) {
     // ---------------- Gasriese: Bänder, Turbulenz, Sturm
@@ -235,12 +255,15 @@ void main(){
         float d = length(p - s.xyz) + jit * r * 0.6;
         float m = smoothstep(r, r * 0.2, d);
         if (uSettleKind[i] > 0.5) seaUrban = max(seaUrban, m * 0.9);
-        else urban = max(urban, m);
+        else {
+          urban = max(urban, m);
+          core = max(core, exp(-d * d / (r * r * 0.025)) * (i == 0 ? 1.0 : 0.75));
+        }
         reach = max(reach, smoothstep(r * 3.4, r, d));
       }
       float sprawl = clamp((uDev - 0.5) / 0.5, 0.0, 1.0);
       float field = fbm(p * 4.5 + uOffset * 0.7, 3, 0.5);
-      urban = max(urban, smoothstep(0.3 - sprawl * 0.75, 0.42 - sprawl * 0.75, field + jit * 0.3) * sprawl);
+      urban = max(urban, smoothstep(0.3 - sprawl * 0.75, 0.42 - sprawl * 0.75, field + jit * 0.3) * sprawl * mix(1.0, 0.55, uStyle));
       density = 0.45 + 0.55 * smoothstep(-0.35, 0.45, field + jit * 0.6);
       reach = max(reach, sprawl);
       urban *= buildable * mix(0.7, 1.0, smoothstep(0.35, 0.0, altT));
@@ -262,6 +285,13 @@ void main(){
         float rows = step(0.45, fract(dot(p, vec3(0.8, 0.2, 0.55)) * 420.0));
         vec3 solar = mix(vec3(0.07, 0.1, 0.17), vec3(0.2, 0.24, 0.3), rows);
         albedo = mix(albedo, solar, around * step(0.15, patchN) * smoothstep(0.1, 0.3, uDev) * 0.85);
+      } else if (uStyle > 0.5) {
+        // Terraner: Flickenteppich aus Feldern in Grün-, Oliv- und Ockertönen, bevorzugt im Tiefland
+        vec3 ch = hash33(floor(p * 170.0 + uOffset + snoise(p * 18.0 + uOffset) * 0.6) + 3.7);
+        vec3 crop = ch.x < 0.38 ? vec3(0.3, 0.4, 0.16) : (ch.x < 0.66 ? vec3(0.56, 0.5, 0.27) : (ch.x < 0.84 ? vec3(0.43, 0.36, 0.23) : vec3(0.22, 0.32, 0.14)));
+        crop *= 0.82 + ch.y * 0.3;
+        float lowland = smoothstep(0.5, 0.1, altT);
+        albedo = mix(albedo, crop, around * hab * lowland * step(0.22, ch.z) * smoothstep(0.04, 0.2, uDev) * 0.5);
       } else {
         vec3 farm = mix(vec3(0.58, 0.52, 0.27), vec3(0.3, 0.42, 0.17), step(0.0, patchN));
         albedo = mix(albedo, farm, around * hab * 0.4);
@@ -274,6 +304,13 @@ void main(){
         albedo = mix(albedo, mix(vec3(0.12, 0.17, 0.24), vec3(0.8, 0.88, 0.95), rim), urban * dome * 0.9);
         albedo = mix(albedo, vec3(0.3, 0.32, 0.34), urban * (1.0 - dome) * 0.25);
         urban *= mix(0.25, 1.0, dome);
+      } else if (uStyle > 0.5) {
+        // Terraner: gedämpftes Grau-Beige mit grünen Vororten; aus dem Orbit fallen nur die Kerne auf
+        float blocks = snoise(p * 240.0 + uOffset) * 0.5 + 0.5;
+        vec3 cityC = mix(vec3(0.33, 0.32, 0.3), vec3(0.52, 0.49, 0.44), blocks);
+        float green = smoothstep(0.0, 0.6, snoise(p * 150.0 - uOffset * 1.3));
+        cityC = mix(cityC, vec3(0.27, 0.32, 0.22), green * 0.45 * (1.0 - core));
+        albedo = mix(albedo, cityC, clamp(core * 0.8 + urban * 0.35, 0.0, 0.85) * buildable);
       } else {
         float blocks = snoise(p * 240.0 + uOffset) * 0.5 + 0.5;
         vec3 concrete = mix(vec3(0.24, 0.24, 0.25), vec3(0.56, 0.55, 0.52), blocks * density);
@@ -289,7 +326,26 @@ void main(){
       urban = max(urban, seaUrban * mix(0.5, 1.0, pads));
       float lane = 1.0 - abs(snoise(p * 26.0 + uOffset * 2.3));
       roads = smoothstep(0.965, 0.992, lane) * reach * buildable * smoothstep(0.18, 0.35, uDev);
-      albedo = mix(albedo, vec3(0.3, 0.3, 0.3), roads * 0.45);
+      albedo = mix(albedo, vec3(0.3, 0.3, 0.3), roads * 0.45 * (1.0 - uStyle));
+
+      if (uStyle > 0.5 && uDomes < 0.5) {
+        // Terraner: Nachtlichter wie aus dem Orbit – helle Kerne, verstreute Klein- und Dörfer
+        // (dichter an Küsten und im Tiefland), Autobahnen als Lichterketten zwischen den Städten
+        float coastNear = smoothstep(0.2, 0.0, h - uSea) * (1.0 - water);
+        float lowland = smoothstep(0.55, 0.1, altT);
+        float pop = buildable * clamp(reach * (0.2 + 0.4 * lowland + 0.45 * coastNear) * smoothstep(0.0, 0.15, uDev) + urban * 0.8, 0.0, 1.0);
+        float town = 0.0, village = 0.0;
+        if (pop > 0.01) {
+          town = towns(p * 40.0 + uOffset, pop * 0.85, 0.1);
+          village = towns(p * 115.0 - uOffset, pop, 0.13);
+        }
+        float hw = smoothstep(0.972, 0.994, lane) * reach * buildable * smoothstep(0.12, 0.3, uDev);
+        hw *= 0.3 + 0.7 * smoothstep(0.1, 0.7, snoise(p * 420.0 + uOffset));
+        float sparkle = smoothstep(0.1, 0.85, snoise(p * 160.0 + uOffset)) * 0.6 + smoothstep(0.4, 0.95, snoise(p * 330.0 - uOffset)) * 0.6;
+        lightT = core * buildable * (0.45 + sparkle * 0.7) + urban * density * (0.04 + sparkle * 0.42) * (0.8 + uDev * 0.7) + town * 1.0 + village * 0.5 + hw * 0.75;
+        albedo = mix(albedo, vec3(0.42, 0.4, 0.37), town * buildable * 0.25);
+        roads = 0.0;
+      }
     }
   }
 
@@ -322,7 +378,11 @@ void main(){
 
   // Stadtlichter auf der Nachtseite: Natriumorange in jungen Kolonien, weißes LED-Licht später
   float night = 1.0 - smoothstep(-0.12, 0.12, NdL);
-  if (urban + roads > 0.001) {
+  if (lightT >= 0.0) {
+    // Realistischer Stil: Natriumgelb, Innenstädte und späte Stufen weißer (LED)
+    vec3 lc = mix(vec3(1.0, 0.68, 0.32), vec3(1.0, 0.93, 0.82), clamp(smoothstep(0.45, 1.0, uDev) * 0.6 + core * 0.3, 0.0, 1.0));
+    color += lc * lightT * night * 0.9;
+  } else if (urban + roads > 0.001) {
     float dots = smoothstep(0.2, 0.8, snoise(p * 140.0 + uOffset)) + smoothstep(0.5, 0.9, snoise(p * 300.0 - uOffset)) * 0.7;
     float streetsN = smoothstep(0.88, 0.97, 1.0 - abs(snoise(p * 95.0 - uOffset)));
     float glow = urban * density * (0.12 + dots * 0.7 + streetsN * 0.5) + urban * urban * urban * density * 0.35 + roads * 0.55;

@@ -55,7 +55,7 @@ JSON über HTTP. Implementiert in `src/Http/Kernel.php`.
 | GET | `/worlds/{id}/galaxies` | 16 Galaxien mit Typ, Position, Systemschätzung |
 | GET | `/worlds/{id}/galaxies/{g}` | Dichtekarte (4096 Sektoren), eigene und erkundete Sektoren |
 | GET | `/worlds/{id}/galaxies/{g}/sectors/{s}` | Systeme eines Sektors; während der Einrichtung mit `suitable_count` |
-| GET | `/worlds/{id}/system?coord=G-…/SEC-…/SYS-…` | Stern, Körper mit Planeten-DNA, Bewohnbarkeit, Besitzer, `homeworld_eligible`; unbekannte Systeme ohne Körper (`known: false`) |
+| GET | `/worlds/{id}/system?coord=G-…/SEC-…/SYS-…` | Stern, Körper mit Planeten-DNA, Bewohnbarkeit, Besitzer (`owner`: Imperium, `species_id`, Farbe, Kolonie, Heimatplanet, Entwicklungsstufe), `homeworld_eligible`; unbekannte Systeme ohne Körper (`known: false`) |
 
 ### Kolonien und Gebäude
 | Methode | Pfad | Beschreibung |

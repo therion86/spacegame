@@ -36,18 +36,18 @@ docker run --rm --network aeternis_internal -e AETERNIS_URL=http://web \
 
 Der Test legt einen echten Spielstand an (Menü → Neues Spiel → Startplatzvorschlag → Gründung → Gebäudeausbau → Sonnensystem → Galaxie → Neuladen), prüft, dass **keine** Konsolen- oder Seitenfehler auftreten, und speichert Screenshots. Ein zweiter Test prüft CSRF-Pflicht und den Heimatplanetenschutz über HTTP. E2E-Läufe hinterlassen Spielstände im Docker-Volume.
 
-## Letzter Lauf (2026-12-10, Version 0.4.0)
+## Letzter Lauf (2026-12-11, Version 0.4.1)
 
 | Suite | Ergebnis |
 |---|---|
-| PHPUnit gesamt | **90 Tests, 24 984 Assertions – alle bestanden** (PHP 8.2.24 lokal; im Docker-Test-Image seit 0.2.0 nicht erneut ausgeführt) |
+| PHPUnit gesamt | **90 Tests, 24 985 Assertions – alle bestanden** (PHP 8.2.24 lokal; im Docker-Test-Image seit 0.2.0 nicht erneut ausgeführt) |
 | PHPStan Level 6 (`src`, `bin`, `public/index.php`) | **0 Fehler** |
 | `php -l` aller PHP-Dateien | keine Syntaxfehler |
 | `node --check` aller Frontend-Module | keine Syntaxfehler |
 | JS-Unit (`node:test`) | **15 Tests bestanden** (inkl. `settlements.test.mjs` mit Land-/Seestädten und Lebensräumen, `ships.test.mjs`) |
 | Playwright E2E | **2 Tests bestanden**, keine Konsolenfehler (inkl. Baukosten-Info mit Wartezeit, Forschungsbaum und Orbitalwerft) |
-| Migration im Stack | `docker compose up -d --build`: Migration 0003 ausgeführt, 63 Definitionen installiert, Integritätsprüfung „ok“ |
-| Visuelle Prüfung | Entwicklungsstufen 1–8 auf Erd-, Ozean-, Wüsten- und Ödlandwelt sowie die Lebensräume (Landgewinnung, Inseln, Wasserwelt, Kuppeln, Solarparks, Eis) mit einem nicht eingecheckten Playwright-Skript gerendert und begutachtet; aktive Werft (Warteschlange, Hangar, freigeschaltete Typen) über eine abgefangene API-Antwort gerendert, da die Docker-Welt keinen Entwicklermodus hat; keine Konsolenfehler |
+| Migration im Stack | `docker compose up -d --build` (0.4.0): Migration 0003 ausgeführt, 63 Definitionen installiert, Integritätsprüfung „ok“; 0.4.1 ohne Schemaänderung neu gebaut, `/api/v1/health` meldet 0.4.1 |
+| Visuelle Prüfung | Entwicklungsstufen 1–8 auf Erd-, Ozean-, Wüsten- und Ödlandwelt sowie die Lebensräume (Landgewinnung, Inseln, Wasserwelt, Kuppeln, Solarparks, Eis) mit einem nicht eingecheckten Playwright-Skript gerendert und begutachtet; realistischer Terraner-Stil gegen Standardstil (Stufen 1, 2, 4,5, 5, 8, Inselwelt, Ödland mit Kuppeln) verglichen; aktive Werft (Warteschlange, Hangar, freigeschaltete Typen) über eine abgefangene API-Antwort gerendert, da die Docker-Welt keinen Entwicklermodus hat; keine Konsolenfehler |
 | Docker (0.1.0) | `docker compose up -d --build`: alle Dienste gesund; `/healthz` und `/api/v1/health` 200; DB-Datei über HTTP 404; Worker schloss Bauaufträge ohne Browser ab; `docker compose stop worker` → „Worker kontrolliert beendet“; Backup mit Integrität „ok“ |
 
 ## Abdeckung nach Spezifikation (Abschnitt 40)

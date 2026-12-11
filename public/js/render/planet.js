@@ -7,6 +7,8 @@ import { graphics } from '../core/settings.js';
 import { settlementsFor, habitatFor, devFraction, MAX_SETTLEMENTS } from './settlements.js';
 
 const col = (hex, fallback = '#888888') => new THREE.Color(hex || fallback);
+/** Siedlungsstil → Shaderwert: 1 = realistisch (Terraner), 0 = Standard. */
+export const styleValue = (style) => (style === 'realistic' ? 1 : 0);
 /** Sonnenrichtung relativ zur Kamera (Licht kommt von links vorne). */
 export const SUN_DIR = new THREE.Vector3(-1.0, 0.25, 0.45).normalize();
 /** Seitlicheres Licht für Vorschaubilder bewohnter Planeten: Tag- und Nachtseite gleichzeitig sichtbar. */
@@ -30,6 +32,7 @@ function spinPhase(dna) {
 /**
  * Baut die Szene-Objekte eines Planeten aus der DNA.
  * opts.development: Entwicklungswert der Kolonie (1,0 … 8,0, 0 = unbewohnt).
+ * opts.style: Siedlungsstil des Volkes (`settlement_style` der Spezies; 'realistic' oder Standard).
  */
 export function buildPlanetGroup(dna, opts = {}) {
   const v = dna.visual || {};
@@ -65,6 +68,7 @@ export function buildPlanetGroup(dna, opts = {}) {
     uDomes: { value: habitatFor(dna).domes },
     uArid: { value: habitatFor(dna).arid },
     uIceWorld: { value: habitatFor(dna).iceWorld },
+    uStyle: { value: styleValue(opts.style) },
     uTemp: { value: dna.temperature ?? 280 },
     uTime: { value: 0 },
     uSun: { value: SUN_DIR.clone() },
@@ -392,21 +396,22 @@ let thumbRenderer = null;
 let thumbScene = null;
 let thumbCamera = null;
 const memCache = new Map();
-const THUMB_VERSION = 7;
+const THUMB_VERSION = 8;
 
-function thumbKey(dna, dev, size) {
-  return `aet.thumb.${THUMB_VERSION}.${dna.seed}.${dna.type}.${dev}.${size}`;
+function thumbKey(dna, dev, size, style) {
+  return `aet.thumb.${THUMB_VERSION}.${dna.seed}.${dna.type}.${dev}.${styleValue(style)}.${size}`;
 }
 
 /**
  * Rendert ein statisches Vorschaubild (Data-URL) mit einer gemeinsam genutzten WebGL-Instanz
  * und speichert es im Asset-Cache (Speicher + localStorage).
  * development: Entwicklungswert (1,0 … 8,0); bewohnte Planeten zeigen die Hauptstadt an der Abendgrenze.
+ * style: Siedlungsstil des Volkes (siehe buildPlanetGroup).
  */
-export function planetThumbnail(dna, { size = 96, development = 0 } = {}) {
+export function planetThumbnail(dna, { size = 96, development = 0, style } = {}) {
   if (dna.type === 'asteroid_belt') return beltThumb(size);
   const dev = development >= 1 ? Math.round(development * 10) / 10 : 0; // 0,1-Schritte begrenzen den Cache
-  const key = thumbKey(dna, dev, size);
+  const key = thumbKey(dna, dev, size, style);
   if (memCache.has(key)) return memCache.get(key);
   try {
     const stored = localStorage.getItem(key);
@@ -423,7 +428,7 @@ export function planetThumbnail(dna, { size = 96, development = 0 } = {}) {
   const hasRing = !!dna.ring;
   thumbCamera.position.set(0, 0, hasRing ? 4.6 + dna.ring.outer * 0.9 : 4.1);
   thumbCamera.lookAt(0, 0, 0);
-  const p = buildPlanetGroup(dna, { quality: { seg: 64, oct: 5, pr: 1 }, development: dev });
+  const p = buildPlanetGroup(dna, { quality: { seg: 64, oct: 5, pr: 1 }, development: dev, style });
   p.group.rotation.x = 0.15;
   thumbScene.add(p.group);
   if (p.capital) p.uniforms.uSun.value.copy(THUMB_SUN);

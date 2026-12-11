@@ -45,6 +45,17 @@ Die Höhe für die Bebaubarkeit wird über einem Normalniveau gemessen (`max(Mee
 
 Die Bevölkerung selbst (Zahl, Wachstum, Wohnraum) folgt in Phase 4; die Optik richtet sich bis dahin nach dem Entwicklungswert. Gasriesen bleiben unbesiedelt, solange sie nicht kolonisierbar sind.
 
+### Siedlungsstil je Volk
+
+Jede Spezies kann in `config/species/species.php` einen `settlement_style` festlegen; der Renderer erhält ihn als `opts.style` (Shader-Uniform `uStyle`). Ohne Angabe gilt der Standardstil. Die Siedlungsorte, Lebensräume und Kuppelwelten sind in beiden Stilen gleich; der Stil ändert nur das Aussehen offener Städte.
+
+| Stil | Spezies | Tagseite | Nachtseite |
+|---|---|---|---|
+| Standard | alle außer Terranern | Beton mit Blockmuster, sichtbare Straßen, Felder in zwei Tönen | gleichmäßige Lichtflächen mit Straßenraster |
+| `realistic` | Terraner | gedämpftes Grau-Beige mit grünen Vororten, nur die Innenstädte fallen auf; Flickenteppich aus Feldern (Grün, Oliv, Ocker) im Tiefland | helle, leicht weißere Innenstädte mit fraktalem Abfall; verstreute Klein- und Dörfer (`towns()`: je Zelle höchstens ein Ort, dichter an Küsten und im Tiefland); Autobahnen als Lichterketten; Natriumgelb, das mit der Entwicklung weißer wird |
+
+Auf lebensfeindlichen Welten bauen auch Terraner Kuppelstädte. Die Spezies eines fremden Planeten kommt aus `owner.species_id` der Systemantwort.
+
 ### Tag und Nacht
 
 - Die Sonnenrichtung dreht mit dem Blickwinkel (`uSun = SUN_DIR · pivot`): Ziehen ändert die Ansicht, nicht die Tageszeit.
@@ -71,4 +82,5 @@ Playwright rendert im Container mit SwiftShader (Software-WebGL): Hauptmenü-Pla
 
 - Sonnensystemansicht bei 12 Planeten und schmalem Fenster: Ringplaneten und Beschriftungen können sich überlappen.
 - Software-Rendering (ohne GPU) erzeugt Vorschaubilder spürbar langsamer.
+- Der realistische Stil arbeitet mit Rauschen auf Planetenmaßstab; in starker Vergrößerung bleiben einzelne Orte unscharfe Lichtpunkte.
 - Keine Normal-/Texture-Maps, keine echte Volumenstreuung; die Atmosphäre ist eine Näherung.

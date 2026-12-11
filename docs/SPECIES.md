@@ -13,6 +13,8 @@ Sechs eigenständig entworfene, spielbare Zivilisationen. Definition: `config/sp
 
 Modifikatoren wirken über `Species\Modifiers` additiv und begrenzt. In Phase 1 greifen Bergbau (`mining_output`), Industrie (`industry_output`), Forschung (`research_output`, Forschungslabor), Energieerzeugung (`energy_output`) sowie Energiebedarf/-effizienz auf Gebäude mit passendem `modifier`. Kampf-, Handels- und Spionageboni sind gespeichert und werden mit den jeweiligen Systemen aktiv (Phasen 2–6).
 
+`settlement_style` (optional) wählt die Darstellung der Städte auf Planeten: `realistic` (Terraner) oder Standard; siehe `GRAPHICS.md`.
+
 ## Bewohnbarkeit
 
 Siehe `UNIVERSE_GENERATION.md`. Synthetische Spezies (Nexus) sind gegenüber Strahlung weitgehend unempfindlich. Die Heimatweltwahl verlangt eine Bewohnbarkeit von mindestens 55 % für die gewählte Spezies.
