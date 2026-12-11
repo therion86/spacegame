@@ -165,12 +165,17 @@ final class HomeworldProtectionTest extends GameTestCase
         $this->app->db->execute("INSERT INTO ship_inventories (colony_id, ship_id, count) VALUES (?, 'colony_ship', 1), (?, 'small_transport', 1)", [$f['colony_id'], $f['colony_id']]);
         $settlers = $this->app->fleets->create($f['colony_id'], 'Siedler', ['colony_ship' => 1], self::T0);
         $freighter = $this->app->fleets->create($f['colony_id'], 'Frachter', ['small_transport' => 1], self::T0);
+        $this->app->db->execute("INSERT INTO ship_inventories (colony_id, ship_id, count) VALUES (?, 'construction_ship', 1)", [$f['colony_id']]);
+        $this->app->db->execute("INSERT INTO empire_technologies (empire_id, technology_id, level, researched_at) VALUES (?, 'station_engineering', 1, 0)", [$f['empire_id']]);
+        $builder = $this->app->fleets->create($f['colony_id'], 'Bauflotte', ['construction_ship' => 1], self::T0);
         foreach ([
             'colonize rival homeworld' => [fn () => $this->app->fleets->plan($settlers, 'colonize', $target, [], self::T0), 'ALREADY_COLONIZED'],
             'colonize own homeworld' => [fn () => $this->app->fleets->plan($settlers, 'colonize', $f['coord'], [], self::T0), 'ALREADY_COLONIZED'],
             'transport to rival homeworld' => [fn () => $this->app->fleets->plan($freighter, 'transport', $target, ['metal' => 10], self::T0), 'INVALID_TARGET'],
             'station at rival homeworld' => [fn () => $this->app->fleets->plan($freighter, 'station', $target, [], self::T0), 'INVALID_TARGET'],
             'establish on rival homeworld' => [fn () => $this->app->ownership->establish($wid, $f['empire_id'], $bodyId, 'Raub', self::T0), 'ALREADY_COLONIZED'],
+            'construct station at rival homeworld' => [fn () => $this->app->fleets->plan($builder, 'construct', $target, [], self::T0), 'INVALID_TARGET'],
+            'found station at rival homeworld' => [fn () => $this->app->stations->found($wid, $f['empire_id'], $c, 'Raub', self::T0), 'INVALID_TARGET'],
         ] as $label => [$fn, $code]) {
             try {
                 $fn();

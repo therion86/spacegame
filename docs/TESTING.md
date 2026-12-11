@@ -36,17 +36,17 @@ docker run --rm --network aeternis_internal -e AETERNIS_URL=http://web \
 
 Der Test legt einen echten Spielstand an (Menü → Neues Spiel → Startplatzvorschlag → Gründung → Gebäudeausbau → Sonnensystem → Galaxie → Neuladen), prüft, dass **keine** Konsolen- oder Seitenfehler auftreten, und speichert Screenshots. Ein zweiter Test prüft CSRF-Pflicht und den Heimatplanetenschutz über HTTP. E2E-Läufe hinterlassen Spielstände im Docker-Volume.
 
-## Letzter Lauf (2026-12-11, Version 0.5.0)
+## Letzter Lauf (2026-12-11, Version 0.6.0)
 
 | Suite | Ergebnis |
 |---|---|
-| PHPUnit gesamt | **106 Tests, 25 152 Assertions – alle bestanden** (neu: `FleetTest` mit 12 Tests, `ApiTest::testFleetEndpoints`, `HomeworldProtectionTest::testFleetsCannotColonizeOrSupplyForeignHomeworlds`) (PHP 8.2.24 lokal; im Docker-Test-Image seit 0.2.0 nicht erneut ausgeführt) |
+| PHPUnit gesamt | **123 Tests, 25 410 Assertions – alle bestanden** (neu in 0.6.0: `StationTest` mit 12 Tests, `StationGeometryTest` mit 4 Tests, `ApiTest::testStationEndpoints`; `HomeworldProtectionTest` um Stationsbau erweitert) (PHP 8.2.24 lokal; im Docker-Test-Image seit 0.2.0 nicht erneut ausgeführt) |
 | PHPStan Level 6 (`src`, `bin`, `public/index.php`) | **0 Fehler** |
 | `php -l` aller PHP-Dateien | keine Syntaxfehler |
 | `node --check` aller Frontend-Module | keine Syntaxfehler |
-| JS-Unit (`node:test`) | **15 Tests bestanden** (inkl. `settlements.test.mjs` mit Land-/Seestädten und Lebensräumen, `ships.test.mjs`) |
-| Playwright E2E | **2 Tests bestanden**, keine Konsolenfehler (inkl. Baukosten-Info mit Wartezeit, Forschungsbaum, Orbitalwerft, leerer Flottenansicht und CSRF-Pflicht für `POST /fleets`) |
-| Migration im Stack | `docker compose up -d --build` (0.4.0): Migration 0003 ausgeführt, 63 Definitionen installiert, Integritätsprüfung „ok“; 0.4.1 bis 0.4.5 ohne Schemaänderung neu gebaut (neue Technologien werden beim Start als Definitionen installiert); 0.5.0: Migrationen 0004 und 0005 auf dem bestehenden Volume ausgeführt (eine laufende Erkundungsmission blieb beim Tabellenumbau erhalten), `/api/v1/health` meldet 0.5.0 und Schema 0005 |
+| JS-Unit (`node:test`) | **19 Tests bestanden** (neu: `stationGeometry.test.mjs` mit den gemeinsamen Prüfwerten von Server und Client) |
+| Playwright E2E | **2 Tests bestanden**, keine Konsolenfehler (inkl. Baukosten-Info mit Wartezeit, Forschungsbaum, Orbitalwerft, leerer Flotten- und Stationsansicht, Stationseditor ohne Station, CSRF-Pflicht). Testlimit seit 0.6.0 240 s statt 120 s: ein Lauf brach bei 120 s am Screenshot der Sonnensystemansicht ab (Software-WebGL), mit längerem Limit 1,5–1,6 min |
+| Migration im Stack | `docker compose up -d --build` (0.4.0): Migration 0003 ausgeführt, 63 Definitionen installiert, Integritätsprüfung „ok“; 0.4.1 bis 0.4.5 ohne Schemaänderung neu gebaut (neue Technologien werden beim Start als Definitionen installiert); 0.5.0: Migrationen 0004 und 0005 auf dem bestehenden Volume ausgeführt (eine laufende Erkundungsmission blieb beim Tabellenumbau erhalten), `/api/v1/health` meldet 0.5.0 und Schema 0005; 0.6.0: Migration 0006 auf dem bestehenden Volume ausgeführt (die einzige vorhandene, laufende Erkundungsmission samt Rückkehrereignis blieb beim Tabellenumbau von `fleet_missions` erhalten), `/api/v1/health` meldet 0.6.0 und Schema 0006 |
 | Visuelle Prüfung | Entwicklungsstufen 1–8 auf Erd-, Ozean-, Wüsten- und Ödlandwelt sowie die Lebensräume (Landgewinnung, Inseln, Wasserwelt, Kuppeln, Solarparks, Eis) mit einem nicht eingecheckten Playwright-Skript gerendert und begutachtet; Seestädte mit Brücken und Hochhäuser (0.4.2/0.4.3) in hoher Auflösung (1800 px) an einem echten Spielstand-Planeten (Ozeanwelt) und der Wasserwelt geprüft; realistischer Terraner-Stil gegen Standardstil (Stufen 1, 2, 4,5, 5, 8, Inselwelt, Ödland mit Kuppeln) verglichen; Satelliten (Stufe 0, 5, 20) in Vorschaubildern und Flugverkehr (Flugkontrolle 5, Stufe 6) in der Live-Ansicht bei größtem Zoom auf Tag- und Nachtseite geprüft (0.4.4); Nachtverkehr auf einer Landwelt (Stufe 6) mit drei Aufnahmen im Abstand von 0,6 s in 4-facher Vergrößerung auf Bewegung geprüft (0.4.5); aktive Werft (Warteschlange, Hangar, freigeschaltete Typen) über eine abgefangene API-Antwort gerendert, da die Docker-Welt keinen Entwicklermodus hat; Flotten (0.5.0) im Docker-Stack mit per SQL in den Hangar gelegten Schiffen durchgespielt (nicht eingecheckte Playwright-Skripte): Flotten bilden, Erkundung mit Vorschau starten, „Kolonisieren“ aus der Systemansicht mit vorbelegtem Dialog, Kolonie mit mitgebrachten 100 Metall vom Worker gegründet, „Transport hierher“ mit Frachtvorschau; keine Konsolenfehler |
 | Docker (0.1.0) | `docker compose up -d --build`: alle Dienste gesund; `/healthz` und `/api/v1/health` 200; DB-Datei über HTTP 404; Worker schloss Bauaufträge ohne Browser ab; `docker compose stop worker` → „Worker kontrolliert beendet“; Backup mit Integrität „ok“ |
 
@@ -67,11 +67,12 @@ Der Test legt einen echten Spielstand an (Menü → Neues Spiel → Startplatzvo
 | Technologiebaum: DAG, Verweise, Erreichbarkeit | `TechTreeTest` |
 | Forschung: Kosten, Warteschlange, Abbruch, Boni, Freischaltung, Export/Import, API | `ResearchTest`, `ApiTest::testResearchEndpoints` |
 | Siedlungen nur auf Land, Rausch-Port deterministisch und im Wertebereich | `tests/js/settlements.test.mjs` |
+| Raumstationen: Anschlüsse, Kollision, Plätze, Energie, Zahler, Warteschlange, Abriss, Ausbau, Sensoren, Export/Import | `StationTest`, `StationGeometryTest`, `tests/js/stationGeometry.test.mjs`, `ApiTest::testStationEndpoints` |
 | Gesamter Spielablauf im Browser | `tests/EndToEnd/game.spec.js` |
 
 ## Nicht automatisiert / Grenzen
 
-- Stationstests (Abschnitt 40) entfallen bis Phase 3.
+- Stationseditor (3D-Auswahl, Geistermodell, Vorschaubilder) nur im Docker-Stack mit nicht eingecheckten Playwright-Skripten und einer anschließend gelöschten Testwelt geprüft; das offizielle E2E sieht nur leere Stationsansichten, weil ein frischer Spielstand keine Raumstationstechnik hat.
 - WebGL nur mit Software-Renderer (SwiftShader) geprüft, nicht mit echter GPU.
 - Lasttests mit vielen gleichzeitigen Welten fehlen.
 - Unter Windows/XAMPP gibt PHP eine Xdebug-Ladewarnung aus (lokale `php.ini`), die Testergebnisse sind davon nicht betroffen.

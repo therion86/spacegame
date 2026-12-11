@@ -2,7 +2,7 @@
 
 Persistentes 4X-Weltraum-Strategiespiel für Desktop-Browser. Die Spielwelt läuft serverseitig weiter, auch wenn der Browser geschlossen ist.
 
-**Stand:** Version 0.5.0 – Phase 0 (technische Grundlage) und Phase 1 (spielbares Fundament) sind umgesetzt und getestet; dazu lebende Planeten (Besiedlung nach Entwicklungsstufe und Umwelt: Seestädte, Kuppeln, Solarparks; realistische Städte, Flug- und Nachtverkehr der Terraner; Satelliten nach Forschung; Tag und Nacht in Weltzeit). Phase 2 läuft: Forschung und Technologiebaum (0.3.0), Orbitalwerft und erste Schiffe (0.4.0) sowie Flotten mit Erkundung, Transport, Stationierung und Kolonisierung (0.5.0) sind fertig. Details: [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
+**Stand:** Version 0.6.0 – Phase 0 (technische Grundlage) und Phase 1 (spielbares Fundament) sind umgesetzt und getestet; dazu lebende Planeten (Besiedlung nach Entwicklungsstufe und Umwelt: Seestädte, Kuppeln, Solarparks; realistische Städte, Flug- und Nachtverkehr der Terraner; Satelliten nach Forschung; Tag und Nacht in Weltzeit). Phase 2 ist abgeschlossen: Forschung und Technologiebaum (0.3.0), Orbitalwerft und erste Schiffe (0.4.0) sowie Flotten mit Erkundung, Transport, Stationierung und Kolonisierung (0.5.0). Phase 3 läuft: Raumstationen mit Modulbau, Energie, Förderung und 3D-Stationseditor (0.6.0). Details: [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
 
 ## Was heute spielbar ist
 
@@ -14,6 +14,8 @@ Persistentes 4X-Weltraum-Strategiespiel für Desktop-Browser. Die Spielwelt läu
 - Verbindlicher Heimatplanetenschutz in Spiellogik **und** Datenbank (Trigger)
 - 16 Gebäude, 16 Ressourcen, Energieversorgung, Lager, Bauwarteschlange (5 Aufträge), Stornierung mit Rückerstattung
 - Echtzeit- und Offline-Fortschritt durch einen eigenen Simulations-Worker
+- Forschung mit Technologiebaum, Orbitalwerft, Flotten mit Erkundung, Transport, Stationierung und Kolonisierung
+- Raumstationen: Bau per Konstruktionsschiff, 16 Module an Anschlusspunkten, Energie, Förderung, Ausbaustufen und ein Three.js-Stationseditor
 - Sonnensystem- und Galaxieansicht mit Nebel des Krieges, Meldungen, Einstellungen (Grafikqualität, UI-Skalierung)
 
 ## Schnellstart (Docker)
@@ -80,9 +82,9 @@ JavaScript-Unit-Tests und Playwright-E2E laufen in Containern, siehe [docs/TESTI
 | Simulation, Wirtschaft, Balancing | [docs/SIMULATION.md](docs/SIMULATION.md), [docs/ECONOMY.md](docs/ECONOMY.md), [docs/BALANCING.md](docs/BALANCING.md) |
 | Universum, Grafik | [docs/UNIVERSE_GENERATION.md](docs/UNIVERSE_GENERATION.md), [docs/GRAPHICS.md](docs/GRAPHICS.md) |
 | Heimatplanetenschutz | [docs/HOMEWORLD_PROTECTION.md](docs/HOMEWORLD_PROTECTION.md) |
-| Forschung, Schiffe, Flotten | [docs/RESEARCH.md](docs/RESEARCH.md), [docs/SHIPS.md](docs/SHIPS.md), [docs/FLEETS.md](docs/FLEETS.md) |
+| Forschung, Schiffe, Flotten, Stationen | [docs/RESEARCH.md](docs/RESEARCH.md), [docs/SHIPS.md](docs/SHIPS.md), [docs/FLEETS.md](docs/FLEETS.md), [docs/STATION_SYSTEM.md](docs/STATION_SYSTEM.md), [docs/STATION_EDITOR.md](docs/STATION_EDITOR.md) |
 | Spieldesign, Spezies, Roadmap | [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md), [docs/SPECIES.md](docs/SPECIES.md), [docs/ROADMAP.md](docs/ROADMAP.md) |
-| Spätere Systeme | [Bevölkerung](docs/POPULATION.md), [Stationen](docs/STATION_SYSTEM.md), [Stationseditor](docs/STATION_EDITOR.md), [Kampf](docs/COMBAT.md), [KI](docs/AI_DESIGN.md), [Megastrukturen](docs/MEGASTRUCTURES.md) |
+| Spätere Systeme | [Bevölkerung](docs/POPULATION.md), [Kampf](docs/COMBAT.md), [KI](docs/AI_DESIGN.md), [Megastrukturen](docs/MEGASTRUCTURES.md) |
 | Tests | [docs/TESTING.md](docs/TESTING.md) |
 
 ## Lizenz und Inhalte

@@ -13,12 +13,13 @@ import { SystemView } from '../ui/systemView.js';
 import { researchView } from './research.js';
 import { shipyardView } from './shipyard.js';
 import { fleetsView, proposeFleetTarget } from './fleets.js';
+import { stationsView, stationEditorView } from './stations.js';
 import { planetFacts, depositsBlock, habitabilityBlock } from '../ui/planetInfo.js';
 
 // Navigation gemäß Spezifikation. phase = geplante Entwicklungsphase (noch nicht implementiert).
 const NAV = [
   ['command', [['overview'], ['planets'], ['resources'], ['buildings'], ['population', 4]]],
-  ['military', [['research'], ['shipyard'], ['shipEditor', 5], ['fleets'], ['stations', 3], ['stationEditor', 3], ['defense', 5]]],
+  ['military', [['research'], ['shipyard'], ['shipEditor', 5], ['fleets'], ['stations'], ['stationEditor'], ['defense', 5]]],
   ['space', [['system'], ['galaxy'], ['universe']]],
   ['economy', [['trade', 4], ['tradeRoutes', 4]]],
   ['politics', [['diplomacy', 4], ['espionage', 5], ['expeditions', 6], ['megastructures', 7]]],
@@ -371,7 +372,7 @@ export class GameScreen {
     const pid = Number(params?.[0]);
     if (pid && pid !== this.colonyId && this.world.colonies.some((c) => c.id === pid)) {
       this.colonyId = pid;
-      this.refresh().then(() => this.show(view));
+      this.refresh().then(() => this.show(view, params));
       return;
     }
     this.view = view;
@@ -382,7 +383,7 @@ export class GameScreen {
     this._renderNav();
     const fn = {
       overview: () => this.vOverview(), planets: () => this.vPlanets(), resources: () => this.vResources(),
-      buildings: () => this.vBuildings(), research: () => researchView(this), shipyard: () => shipyardView(this), fleets: () => fleetsView(this), system: () => this.vSystem(), galaxy: () => this.vGalaxy(),
+      buildings: () => this.vBuildings(), research: () => researchView(this), shipyard: () => shipyardView(this), fleets: () => fleetsView(this), stations: () => stationsView(this), stationEditor: () => stationEditorView(this, params), system: () => this.vSystem(), galaxy: () => this.vGalaxy(),
       universe: () => this.vUniverse(), messages: () => this.vMessages(), settings: () => this.vSettings(),
     }[view];
     if (fn) fn(); else this.main.append(h('div', { class: 'planned-view' }, h('div', { class: 'h2' }, t('nav.' + view)), h('div', {}, 'Diese Ansicht ist für eine spätere Entwicklungsphase geplant.')));
@@ -573,7 +574,8 @@ export class GameScreen {
           planetFacts(b), h('div', { class: 'label' }, 'Vorkommen'), depositsBlock(b.deposits, state.meta.resources),
           b.owner?.colony_id ? h('button', { class: 'btn', onclick: () => navigate(`#/w/${this.worldId}/overview/${b.owner.colony_id}`) }, 'Zur Kolonie') : null,
           b.owner?.colony_id && b.owner.empire_id === this.world.empire.id && b.coord !== this.colony.coord ? h('button', { class: 'btn', onclick: () => proposeFleetTarget(this.worldId, b.coord, 'transport') }, 'Transport hierher') : null,
-          !b.owner && b.colonizable && b.type !== 'asteroid_belt' ? h('button', { class: 'btn', onclick: () => proposeFleetTarget(this.worldId, b.coord, 'colonize') }, 'Kolonisieren') : null));
+          !b.owner && b.colonizable && b.type !== 'asteroid_belt' ? h('button', { class: 'btn', onclick: () => proposeFleetTarget(this.worldId, b.coord, 'colonize') }, 'Kolonisieren') : null,
+          !b.owner || b.owner.empire_id === this.world.empire.id ? h('button', { class: 'btn', 'data-action': 'propose-station', onclick: () => proposeFleetTarget(this.worldId, b.coord, 'construct') }, 'Station errichten') : null));
         if (b.type !== 'asteroid_belt') {
           preview = new PlanetView(pv, { fill: 0.86 });
           preview.setPlanet(b, { development: b.owner?.development_stage || 0, style: styleOf(b.owner?.species_id), ...orbitOpts(b.owner?.orbital), clock: serverNow, speed: this.world.speed });

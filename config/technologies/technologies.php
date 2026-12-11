@@ -144,6 +144,14 @@ return [
             'requires' => ['technologies' => ['space_engineering' => 1, 'agriculture' => 2], 'buildings' => []],
             'effects' => ['modifiers' => []],
         ],
+        'station_engineering' => [
+            'name' => 'Raumstationstechnik', 'area' => 'station_engineering', 'tier' => 3,
+            'description' => 'Modulbauweise, Andocksysteme und Lebenserhaltung im freien Raum. Stufe 1 erlaubt Konstruktionsschiffen den Bau eines Außenpostens; jede weitere Stufe erlaubt die nächste Ausbaustufe einer Station und schaltet größere Module frei.',
+            'cost' => ['research_points' => 500, 'metal' => 600, 'crystals' => 400], 'cost_factor' => 1.7,
+            'time' => 1200, 'time_factor' => 1.55, 'max_level' => 7,
+            'requires' => ['technologies' => ['space_engineering' => 2, 'industrial_processes' => 1], 'buildings' => []],
+            'effects' => ['modifiers' => []],
+        ],
         'artificial_intelligence' => [
             'name' => 'Künstliche Intelligenz', 'area' => 'artificial_intelligence', 'tier' => 3,
             'description' => 'Lernende Systeme werten Experimente selbstständig aus. Starker Schub für die Forschung.',

@@ -40,7 +40,7 @@ php bin/migrate.php --status
 | Wirtschaft | `resource_balances` (Halter: Kolonie/Station/Flotte/Imperium), `resource_transactions` (Journal) |
 | Simulation | `scheduled_events`, `processed_events`, `simulation_state`, `worker_leases` |
 | Sonstiges | `notifications`, `idempotency_keys`, `generated_assets` |
-| Raumstationen (Phase 3, Schema vorbereitet) | `stations`, `station_module_instances` |
+| Raumstationen (0001, 0006) | `stations` (seit 0006 `last_settled_at`; eindeutiger Teilindex `uq_stations_orbit`: eine Station je Himmelskörper), `station_module_instances` (seit 0006 `attach_point_id`, `roll`, `built_at`), `station_orders` (0006: `build`/`upgrade`/`tier`/`core`, Zahler `station`/`colony`/`none`, Kosten, Zeiten, Ereignis). Lager in `resource_balances` (Halter `station`). 0006 baut außerdem `fleet_missions` neu auf, um die Mission `construct` in die CHECK-Liste aufzunehmen (Muster wie 0005) |
 
 ## Integritätsregeln
 

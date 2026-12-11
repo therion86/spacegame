@@ -48,6 +48,23 @@ return [
         'colony_start_buildings' => ['colony_hq' => 1],
         'explore_neighbours_per_sensor' => 1, // zusätzlich entdeckte Nachbarsysteme je Sensorstufe
     ],
+    // Raumstationen (Aeternis\Stations\StationService, docs/STATION_SYSTEM.md)
+    // Ausbaustufe t verlangt Raumstationstechnik Stufe t. Modulplätze laut Spezifikation Abschnitt 18.
+    'stations' => [
+        'queue_max' => 3,
+        'max_name_length' => 40,
+        'demolish_refund' => 0.5,         // Anteil der Baukosten aller Stufen beim Abbau
+        'sensor_neighbours_per_point' => 1, // erfasste Nachbarsysteme je Sensorpunkt der Station
+        'tiers' => [
+            1 => ['name' => 'Orbitaler Außenposten', 'slots' => 4],
+            2 => ['name' => 'Kleine Raumstation', 'slots' => 8, 'cost' => ['metal' => 4000, 'crystals' => 2500, 'alloys' => 300], 'time' => 7200],
+            3 => ['name' => 'Erweiterte Raumstation', 'slots' => 16, 'cost' => ['metal' => 10000, 'crystals' => 6000, 'alloys' => 800, 'microchips' => 100], 'time' => 14400],
+            4 => ['name' => 'Orbitalkomplex', 'slots' => 24, 'cost' => ['metal' => 25000, 'crystals' => 15000, 'alloys' => 2000, 'microchips' => 300], 'time' => 28800],
+            5 => ['name' => 'Sternenbasis', 'slots' => 40, 'cost' => ['metal' => 60000, 'crystals' => 35000, 'alloys' => 5000, 'microchips' => 800], 'time' => 57600],
+            6 => ['name' => 'Megaraumstation', 'slots' => 64, 'cost' => ['metal' => 140000, 'crystals' => 80000, 'alloys' => 12000, 'microchips' => 2000], 'time' => 115200],
+            7 => ['name' => 'Zitadelle', 'slots' => 96, 'cost' => ['metal' => 320000, 'crystals' => 180000, 'alloys' => 28000, 'microchips' => 5000], 'time' => 230400],
+        ],
+    ],
     'refund_queued' => 1.0,       // noch nicht begonnene Aufträge
     'refund_in_progress' => 0.75, // bereits laufender Auftrag
 

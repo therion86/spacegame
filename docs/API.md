@@ -81,11 +81,27 @@ JSON über HTTP. Implementiert in `src/Http/Kernel.php`.
 | POST | `/fleets/{id}/split` | `ships`, `name` → 201 `fleet_id` der neuen Flotte (nur angedockt) |
 | POST | `/fleets/{id}/merge` | `fleet_id` der aufzunehmenden Flotte (beide angedockt am selben Ort, sonst `NOT_SAME_LOCATION`) |
 | DELETE | `/fleets/{id}` | Auflösen: Schiffe in den Hangar, Fracht ins Lager (nur bei eigener Kolonie, sonst `NOT_AT_COLONY`) |
-| POST | `/fleets/{id}/mission-plan` | `mission` (`explore`/`transport`/`station`/`colonize`), `target` (Koordinate), optional `cargo`, `colony_name` → Vorschau ohne Wirkung (`plan`: Flugzeit, Ankunft, Rückkehr, Treibstoff, Fracht, `missing`, `risks`, `can_launch`) |
+| POST | `/fleets/{id}/mission-plan` | `mission` (`explore`/`transport`/`station`/`colonize`/`construct`), `target` (Koordinate), optional `cargo`, `colony_name` bzw. `station_name` → Vorschau ohne Wirkung (`plan`: Flugzeit, Ankunft, Rückkehr, Treibstoff, Fracht, `missing`, `risks`, `can_launch`) |
 | POST | `/fleets/{id}/missions` | wie Vorschau, startet die Mission → 201. Fehler: `FLEET_BUSY`, `INVALID_TARGET`, `UNKNOWN_TARGET`, `OUT_OF_RANGE`, `NO_COLONY_SHIP`, `UNSUITABLE_PLANET`, `ALREADY_COLONIZED`, `CARGO_EXCEEDS_CAPACITY`, `NOT_AT_COLONY`, `INSUFFICIENT_RESOURCES` |
 | POST | `/fleets/{id}/recall` | Rückruf auf dem Hinflug → `return_at`; sonst `409 NOT_RECALLABLE` |
 
-Fremde Flotten liefern wie fremde Kolonien `404`.
+Fremde Flotten liefern wie fremde Kolonien `404`. Für `construct` kommen hinzu: `NO_CONSTRUCTION_SHIP`, `REQUIREMENTS_NOT_MET` (Raumstationstechnik fehlt), `STATION_EXISTS`; der Bausatz (`target.kit`) wird beim Start bezahlt.
+
+### Raumstationen (siehe `STATION_SYSTEM.md`)
+| Methode | Pfad | Beschreibung |
+|---|---|---|
+| GET | `/worlds/{id}/stations` | Stationen des Imperiums (Kurzform ohne Katalog) |
+| GET | `/stations/{id}` | Vollansicht für den Editor: Module mit Lage, Stufe, Zustand, Energie, Kennwerten, Ausbaukosten; `free_points`, `stats`, `stocks`, `queue`, `payers`, `catalog` (mit `unmet`), `next_tier`, `config_hash` |
+| POST | `/stations/{id}/rename` | `name` |
+| POST | `/stations/{id}/module-plan` | `module_id`, `parent_id`, `point_id`, `roll` (0–3), `payer` (`station` oder Kolonie-ID) → Vorschau: Lage, Kosten, Dauer, Werte vorher/nachher, Warnungen, `missing`, `can_build` |
+| POST | `/stations/{id}/modules` | wie Vorschau, erteilt den Bauauftrag → 201 (idempotent). Fehler: `UNKNOWN_MODULE`, `CORE_UNIQUE`, `INVALID_PARENT`, `UNKNOWN_POINT`, `POINT_OCCUPIED` (409), `INCOMPATIBLE_CONNECTION`, `COLLISION`, `SLOTS_EXCEEDED`, `REQUIREMENTS_NOT_MET`, `INVALID_PAYER`, `INSUFFICIENT_RESOURCES`, `QUEUE_FULL` (409) |
+| POST | `/stations/{id}/modules/{module}/upgrade` | `payer` → 201. Fehler zusätzlich `MODULE_BUSY`, `MAX_LEVEL` |
+| POST | `/stations/{id}/modules/{module}/toggle` | `enabled` (bool). Fehler: `CORE_REQUIRED` (Kern lässt sich nicht abschalten), `MODULE_BUSY` (Modul im Bau) |
+| DELETE | `/stations/{id}/modules/{module}` | Abriss, 50 % der Kosten ins Stationslager. Fehler: `CORE_REQUIRED`, `MODULE_BUSY`, `HAS_CHILDREN` (409) |
+| POST | `/stations/{id}/tier` | Ausbaustufe +1 (`payer`) → 201. Fehler `MAX_TIER`, `REQUIREMENTS_NOT_MET` |
+| DELETE | `/stations/{id}/orders/{order}` | letzten Auftrag stornieren (100 % vor Beginn, 75 % danach); sonst `CANCEL_ORDER` |
+
+Fremde Stationen liefern `404`. Vor jeder Antwort wird die Simulation der Welt nachgeholt.
 
 ### Meldungen
 | Methode | Pfad | Beschreibung |

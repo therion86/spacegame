@@ -25,6 +25,7 @@ function resultText(m) {
   if (m.mission === 'transport') return r.delivered === false ? 'Keine eigene Kolonie am Ziel – Fracht zurückgebracht' : 'Fracht abgeliefert';
   if (m.mission === 'colonize') return r.colonized ? `Kolonie ${r.name || ''} gegründet` : `Fehlgeschlagen: ${r.message || r.reason || 'Ziel nicht verfügbar'}`;
   if (m.mission === 'station') return 'Im Orbit stationiert';
+  if (m.mission === 'construct') return r.constructed ? `Station ${r.name || ''} gegründet` : `Fehlgeschlagen: ${r.message || r.reason || 'Bauplatz nicht verfügbar'} – Bausatz zurückgebracht`;
   return '';
 }
 
@@ -58,12 +59,14 @@ export async function fleetsView(screen) {
   ]);
 
   // Vorschlag aus System- oder Sektoransicht
+  // Bleibt bestehen, bis eine Mission startet oder der Vorschlag verworfen wird (z. B. erst Flotte bilden)
   const proposal = state.fleetTarget || null;
-  state.fleetTarget = null;
   if (proposal) {
     pad.append(h('div', { class: 'panel', style: { marginBottom: '14px' } }, h('div', { class: 'panel-body row between' },
       h('div', {}, `Ziel vorgemerkt: `, h('span', { class: 'mono accent' }, proposal.coord), ` · ${t('missions.' + proposal.mission)}`),
-      h('div', { class: 'faint' }, 'Wähle unten eine angedockte Flotte und öffne „Mission“.'))));
+      h('div', { class: 'row', style: { gap: '8px' } },
+        h('span', { class: 'faint' }, 'Wähle unten eine angedockte Flotte und öffne „Mission“.'),
+        h('button', { class: 'btn small ghost', onclick: () => { state.fleetTarget = null; rerender(); } }, 'Verwerfen')))));
   }
 
   // ---------------- Flotten
@@ -185,14 +188,16 @@ export async function fleetsView(screen) {
 
   function missionDialog(f) {
     const hasColonyShip = f.units.some((u) => u.role === 'colony');
-    const missions = data.missions.filter((m) => m !== 'colonize' || hasColonyShip);
+    const hasConstructionShip = f.units.some((u) => u.role === 'construction');
+    const missions = data.missions.filter((m) => (m !== 'colonize' || hasColonyShip) && (m !== 'construct' || hasConstructionShip));
     const pre = proposal && missions.includes(proposal.mission) ? proposal : null;
     const select = h('select', { class: 'input', 'aria-label': 'Mission' }, missions.map((m) => h('option', { value: m, selected: pre?.mission === m }, t('missions.' + m))));
     const listId = `fleet-targets-${f.id}`;
     const target = h('input', { type: 'text', list: listId, value: pre?.coord || '', placeholder: 'G-001/SEC-0000/SYS-0000/P-01', class: 'input mono', 'aria-label': 'Zielkoordinate', style: { width: '100%' } });
     const options = h('datalist', { id: listId }, data.hangars.filter((c) => c.coord !== f.location).map((c) => h('option', { value: c.coord }, c.colony_name)));
     const colonyName = h('input', { type: 'text', maxlength: 40, placeholder: 'automatisch', class: 'input', 'aria-label': 'Name der Kolonie' });
-    const nameRow = h('div', { class: 'fleet-form-row' }, h('span', { class: 'label' }, 'Name der neuen Kolonie'), colonyName);
+    const nameLabel = h('span', { class: 'label' }, 'Name der neuen Kolonie');
+    const nameRow = h('div', { class: 'fleet-form-row' }, nameLabel, colonyName);
     const cargoInputs = {};
     const cargoRow = h('div', { class: 'fleet-form-row' }, h('span', { class: 'label' }, f.colony_id ? 'Fracht laden' : 'Fracht (nur im Orbit einer eigenen Kolonie)'),
       h('div', { class: 'fleet-cargo' }, data.transportable.map((r) => {
@@ -209,10 +214,12 @@ export async function fleetsView(screen) {
       const mission = select.value;
       const cargo = {};
       if (mission !== 'explore') for (const [r, el] of Object.entries(cargoInputs)) { const v = Number(el.value) || 0; if (v > 0) cargo[r] = v; }
-      return { mission, target: target.value.trim(), cargo, colony_name: mission === 'colonize' && colonyName.value.trim() ? colonyName.value.trim() : undefined };
+      const name = colonyName.value.trim() || undefined;
+      return { mission, target: target.value.trim(), cargo, colony_name: mission === 'colonize' ? name : undefined, station_name: mission === 'construct' ? name : undefined };
     };
     const sync = () => {
-      nameRow.style.display = select.value === 'colonize' ? '' : 'none';
+      nameRow.style.display = ['colonize', 'construct'].includes(select.value) ? '' : 'none';
+      nameLabel.textContent = select.value === 'construct' ? 'Name der neuen Station' : 'Name der neuen Kolonie';
       cargoRow.style.display = select.value === 'explore' ? 'none' : '';
       planned = null;
       launchBtn.disabled = true;
@@ -239,6 +246,7 @@ export async function fleetsView(screen) {
       launchBtn.disabled = true;
       try {
         await api.launchMission(f.id, planned);
+        state.fleetTarget = null;
         back.remove();
         toast('Flotte gestartet', `${f.name}: ${t('missions.' + planned.mission)} nach ${planned.target}`, 'ok');
         await screen.refresh();
@@ -270,6 +278,7 @@ export async function fleetsView(screen) {
         row('Flugzeit', duration(p.flight_ms)),
         row('Ankunft', dateTime(p.arrive_at)),
         p.return_at ? row('Rückkehr', dateTime(p.return_at)) : row('Rückkehr', 'keine – die Flotte bleibt am Ziel'),
+        tgt.kit ? row('Bausatz Stationskern', amounts(tgt.kit), ' · aus der Startkolonie') : null,
         row('Treibstoff', Object.keys(p.fuel).length ? amounts(p.fuel) : 'keiner', ` · aus ${p.fuel_source === 'colony' ? 'der Kolonie' : 'der Fracht'}`),
         row('Verband', p.composition.map((c) => `${c.count}× ${c.name}`).join(', ')),
         row('Tempo / Reichweite', `${dec(p.speed)} Lj/h · ${num(p.range)} Lj`),

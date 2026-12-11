@@ -308,7 +308,7 @@ final class ApiTest extends GameTestCase
         [$s, $ov] = $this->call('GET', "/api/v1/worlds/$wid/fleets");
         self::assertSame(200, $s);
         self::assertSame([], $ov['fleets']);
-        self::assertSame(['explore', 'transport', 'station', 'colonize'], $ov['missions']);
+        self::assertSame(['explore', 'transport', 'station', 'colonize', 'construct'], $ov['missions']);
         self::assertContains('metal', $ov['transportable']);
         self::assertNotContains('credits', $ov['transportable']);
 
@@ -354,6 +354,59 @@ final class ApiTest extends GameTestCase
         [$s, $err] = $this->call('POST', "/api/v1/fleets/$fid/recall");
         self::assertSame(409, $s);
         self::assertSame('NOT_RECALLABLE', $err['error']['code']);
+    }
+
+    public function testStationEndpoints(): void
+    {
+        $this->boot();
+        [, $d] = $this->call('POST', '/api/v1/worlds', ['name' => 'Station', 'empire_name' => 'Orbitreich', 'species_id' => 'terran', 'seed' => 'station-api', 'speed' => 1]);
+        $wid = $d['world']['id'];
+        [, $fd] = $this->call('POST', "/api/v1/worlds/$wid/found", ['coord' => $this->findHomeworldCoord((int) $d['world']['seed']), 'colony_name' => 'Hafen']);
+        $cid = $fd['colony_id'];
+        $home = (string) $this->app->db->fetchValue('SELECT b.coord FROM colonies c JOIN celestial_bodies b ON b.id = c.body_id WHERE c.id = ?', [$cid]);
+        $empireId = (int) $this->app->db->fetchValue('SELECT empire_id FROM colonies WHERE id = ?', [$cid]);
+        $this->app->db->execute("INSERT INTO empire_technologies (empire_id, technology_id, level, researched_at) VALUES (?, 'station_engineering', 1, 0)", [$empireId]);
+        $this->app->ledger->credit($wid, 'colony', $cid, ['metal' => 10_000_000, 'crystals' => 10_000_000, 'deuterium' => 1_000_000], 'test', null, null, $this->clock->realNowMs());
+
+        [$s, $ov] = $this->call('GET', "/api/v1/worlds/$wid/stations");
+        self::assertSame(200, $s);
+        self::assertSame([], $ov['stations']);
+        $sid = $this->app->stations->found($wid, $empireId, \Aeternis\Universe\Coordinate::parse($home), 'Ankerpunkt', $this->clock->realNowMs());
+        $this->clock->advance(2 * 3_600_000);
+
+        [$s, $v] = $this->call('GET', "/api/v1/stations/$sid");
+        self::assertSame(200, $s, json_encode($v));
+        self::assertSame('Ankerpunkt', $v['station']['name']);
+        self::assertSame('online', $v['station']['modules'][0]['status'], 'Kern nach dem Nachholen in Betrieb');
+        $point = $v['station']['free_points'][0];
+        $in = ['module_id' => 'corridor', 'parent_id' => $point['module_id'], 'point_id' => $point['point_id'], 'roll' => 0, 'payer' => $cid];
+
+        [$s] = $this->call('POST', "/api/v1/stations/$sid/modules", $in, [], false);
+        self::assertSame(403, $s, 'CSRF ist Pflicht');
+        [$s, $pl] = $this->call('POST', "/api/v1/stations/$sid/module-plan", $in);
+        self::assertSame(200, $s, json_encode($pl));
+        self::assertTrue($pl['plan']['can_build']);
+        [$s, $bd] = $this->call('POST', "/api/v1/stations/$sid/modules", $in);
+        self::assertSame(201, $s, json_encode($bd));
+        [$s, $err] = $this->call('POST', "/api/v1/stations/$sid/modules", $in);
+        self::assertSame(409, $s);
+        self::assertSame('POINT_OCCUPIED', $err['error']['code']);
+        [$s, $err] = $this->call('POST', "/api/v1/stations/$sid/rename", ['name' => '<b>']);
+        self::assertSame(422, $s, json_encode($err));
+
+        // Fremder Benutzer erreicht die Station nicht
+        $other = $this->app->users->register('stationsfremd', 'sehr-geheimes-passwort');
+        $this->session->set('user_id', (int) $other['id']);
+        [$s] = $this->call('GET', "/api/v1/stations/$sid");
+        self::assertSame(404, $s);
+        [$s] = $this->call('DELETE', "/api/v1/stations/$sid/orders/{$bd['order']['order_id']}");
+        self::assertSame(404, $s);
+        $this->session->set('user_id', $this->userId());
+
+        [$s, $cn] = $this->call('DELETE', "/api/v1/stations/$sid/orders/{$bd['order']['order_id']}");
+        self::assertSame(200, $s, json_encode($cn));
+        [, $v] = $this->call('GET', "/api/v1/stations/$sid");
+        self::assertCount(1, $v['station']['modules']);
     }
 
     public function testOtherUsersCannotAccessWorld(): void

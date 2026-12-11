@@ -97,6 +97,14 @@ test('Neues Spiel → freie Heimatweltwahl → Gründung → Gebäudebau', async
   await expect(page.locator('.fleets-view')).toContainText('In keinem Hangar warten Schiffe');
   await page.screenshot({ path: 'screenshots/06f-fleets.png' });
 
+  // Raumstationen: freigeschaltet, ohne Station mit Anleitung; Editor verweist zurück
+  await page.locator('.nav-item', { hasText: 'Raumstationen' }).first().click();
+  await expect(page.locator('.stations-view .h1')).toHaveText('Raumstationen');
+  await expect(page.locator('.stations-view')).toContainText('Noch keine Raumstation');
+  await page.locator('.nav-item', { hasText: 'Stationseditor' }).first().click();
+  await expect(page.locator('.planned-view')).toContainText('Es gibt noch keine Raumstation');
+  await page.screenshot({ path: 'screenshots/06g-stations.png' });
+
   // Sonnensystem- und Galaxieansicht
   await page.locator('.nav-item', { hasText: 'Sonnensystem' }).first().click();
   await page.waitForTimeout(1200);

@@ -173,6 +173,25 @@ final class Kernel
     }
 
     /**
+     * Station des angemeldeten Spielers; holt vorher fällige Ereignisse der Welt nach.
+     * @return array{0: array<string, mixed>, 1: array<string, mixed>} Station und Welt
+     */
+    private function ownStation(int $stationId): array
+    {
+        $row = $this->app->db->fetchOne('SELECT world_id, empire_id FROM stations WHERE id = ?', [$stationId]);
+        if ($row === null) {
+            throw new GameException('NOT_FOUND', 'Station nicht gefunden.', 404);
+        }
+        $world = $this->app->worlds->requireWorld((int) $row['world_id'], $this->userId());
+        $empire = $this->app->worlds->playerEmpire((int) $world['id'], $this->userId());
+        if ((int) $empire['id'] !== (int) $row['empire_id']) {
+            throw new GameException('NOT_FOUND', 'Station nicht gefunden.', 404);
+        }
+        $this->catchUp((int) $world['id']);
+        return [$this->app->stations->row($stationId), $world];
+    }
+
+    /**
      * Flotte des angemeldeten Spielers; holt vorher fällige Ereignisse der Welt nach.
      * @return array{0: array<string, mixed>, 1: array<string, mixed>} Flotte und Welt
      */
@@ -469,7 +488,7 @@ final class Kernel
                 (string) ($in['mission'] ?? ''),
                 (string) ($in['target'] ?? ''),
                 is_array($in['cargo'] ?? null) ? $in['cargo'] : [],
-                isset($in['colony_name']) && is_string($in['colony_name']) ? $in['colony_name'] : null,
+                is_string($in['colony_name'] ?? null) ? $in['colony_name'] : (is_string($in['station_name'] ?? null) ? $in['station_name'] : null),
             ];
         };
         $r->add('POST', "$api/fleets/{id}/mission-plan", function (Request $req) use ($missionInput) {
@@ -487,6 +506,54 @@ final class Kernel
         $r->add('POST', "$api/fleets/{id}/recall", function (Request $req) {
             [$fleet, $world] = $this->ownFleet($req->intParam('id'));
             return Response::json($this->app->fleets->recall((int) $fleet['id'], $this->app->clock->worldNowMs($world)));
+        });
+
+        // ---------------- Raumstationen (docs/STATION_SYSTEM.md)
+        $r->add('GET', "$api/worlds/{id}/stations", function (Request $req) {
+            [$world, $empire] = $this->worldAndEmpire($req);
+            $this->catchUp((int) $world['id']);
+            return Response::json([
+                'stations' => $this->app->stations->overview((int) $empire['id'], $this->app->clock->worldNowMs($world)),
+                'time' => $this->timeInfo($world),
+            ]);
+        });
+        $r->add('GET', "$api/stations/{id}", function (Request $req) {
+            [$station, $world] = $this->ownStation($req->intParam('id'));
+            return Response::json(['station' => $this->app->stations->view((int) $station['id'], $this->app->clock->worldNowMs($world)), 'time' => $this->timeInfo($world)]);
+        });
+        $r->add('POST', "$api/stations/{id}/rename", function (Request $req) {
+            [$station] = $this->ownStation($req->intParam('id'));
+            $this->app->stations->rename((int) $station['id'], (string) ($req->json()['name'] ?? ''));
+            return Response::json(['ok' => true]);
+        });
+        $r->add('POST', "$api/stations/{id}/module-plan", function (Request $req) {
+            [$station, $world] = $this->ownStation($req->intParam('id'));
+            return Response::json(['plan' => $this->app->stations->planModule((int) $station['id'], $req->json(), $this->app->clock->worldNowMs($world))]);
+        });
+        $r->add('POST', "$api/stations/{id}/modules", fn (Request $req) => $this->idempotent($req, 'stations.module', function () use ($req) {
+            [$station, $world] = $this->ownStation($req->intParam('id'));
+            return Response::json(['order' => $this->app->stations->buildModule((int) $station['id'], $req->json(), $this->app->clock->worldNowMs($world))], 201);
+        }));
+        $r->add('POST', "$api/stations/{id}/modules/{module}/upgrade", fn (Request $req) => $this->idempotent($req, 'stations.upgrade', function () use ($req) {
+            [$station, $world] = $this->ownStation($req->intParam('id'));
+            return Response::json(['order' => $this->app->stations->upgradeModule((int) $station['id'], $req->intParam('module'), $req->json()['payer'] ?? null, $this->app->clock->worldNowMs($world))], 201);
+        }));
+        $r->add('POST', "$api/stations/{id}/modules/{module}/toggle", function (Request $req) {
+            [$station, $world] = $this->ownStation($req->intParam('id'));
+            $this->app->stations->toggle((int) $station['id'], $req->intParam('module'), (bool) ($req->json()['enabled'] ?? false), $this->app->clock->worldNowMs($world));
+            return Response::json(['ok' => true]);
+        });
+        $r->add('DELETE', "$api/stations/{id}/modules/{module}", function (Request $req) {
+            [$station, $world] = $this->ownStation($req->intParam('id'));
+            return Response::json($this->app->stations->demolish((int) $station['id'], $req->intParam('module'), $this->app->clock->worldNowMs($world)));
+        });
+        $r->add('POST', "$api/stations/{id}/tier", fn (Request $req) => $this->idempotent($req, 'stations.tier', function () use ($req) {
+            [$station, $world] = $this->ownStation($req->intParam('id'));
+            return Response::json(['order' => $this->app->stations->upgradeTier((int) $station['id'], $req->json()['payer'] ?? null, $this->app->clock->worldNowMs($world))], 201);
+        }));
+        $r->add('DELETE', "$api/stations/{id}/orders/{order}", function (Request $req) {
+            [$station, $world] = $this->ownStation($req->intParam('id'));
+            return Response::json($this->app->stations->cancel((int) $station['id'], $req->intParam('order'), $this->app->clock->worldNowMs($world)));
         });
 
         // ---------------- Kolonie aufgeben (prüft Heimatplanetenschutz)

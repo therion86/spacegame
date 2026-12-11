@@ -15,6 +15,7 @@ use Aeternis\GameEngine\Content;
 use Aeternis\Infrastructure\Database\Database;
 use Aeternis\Simulation\EventHandler;
 use Aeternis\Simulation\EventQueue;
+use Aeternis\Stations\StationService;
 use Aeternis\Species\Habitability;
 use Aeternis\Universe\Coordinate;
 use Aeternis\Universe\UniverseGenerator;
@@ -35,7 +36,7 @@ final class FleetService implements EventHandler
 {
     public const EVENT_ARRIVE = 'fleet.arrive';
     public const EVENT_RETURN = 'fleet.return';
-    public const MISSIONS = ['explore', 'transport', 'station', 'colonize'];
+    public const MISSIONS = ['explore', 'transport', 'station', 'colonize', 'construct'];
     /** Missionen, nach denen die Flotte zum Start zurückkehrt (zwei Überlichtetappen). */
     private const ROUND_TRIP = ['explore', 'transport'];
     private const FUEL = 'deuterium';
@@ -50,6 +51,7 @@ final class FleetService implements EventHandler
         private readonly Notifier $notifier,
         private readonly ColonyOwnershipService $ownership,
         private readonly WorldService $worlds,
+        private readonly StationService $stations,
     ) {
     }
 
@@ -64,7 +66,7 @@ final class FleetService implements EventHandler
     /**
      * Kennwerte eines Verbands.
      * @param array<string, int> $units {ship_id: Anzahl}
-     * @return array{ships:int, speed:float, range:float, capacity:float, fuel_per_ly:float, sensor:int, colony_ships:int}
+     * @return array{ships:int, speed:float, range:float, capacity:float, fuel_per_ly:float, sensor:int, colony_ships:int, construction_ships:int}
      */
     public function stats(array $units): array
     {
@@ -75,6 +77,7 @@ final class FleetService implements EventHandler
         $sensor = 0;
         $ships = 0;
         $colony = 0;
+        $construction = 0;
         foreach ($units as $shipId => $count) {
             if ($count <= 0) {
                 continue;
@@ -90,6 +93,9 @@ final class FleetService implements EventHandler
             if ($def['role'] === 'colony') {
                 $colony += $count;
             }
+            if ($def['role'] === 'construction') {
+                $construction += $count;
+            }
         }
         return [
             'ships' => $ships,
@@ -99,6 +105,7 @@ final class FleetService implements EventHandler
             'fuel_per_ly' => $fuel,
             'sensor' => $sensor,
             'colony_ships' => $colony,
+            'construction_ships' => $construction,
         ];
     }
 
@@ -471,6 +478,22 @@ final class FleetService implements EventHandler
                 $targetInfo['type'] = $body['type'];
                 $risks[] = ['level' => 'info', 'text' => 'Wird das Ziel vor der Ankunft besiedelt, kehrt die Flotte unverrichteter Dinge zurück.'];
                 break;
+            case 'construct':
+                if ($stats['construction_ships'] < 1) {
+                    throw new GameException('NO_CONSTRUCTION_SHIP', 'Für den Stationsbau braucht die Flotte ein Konstruktionsschiff.', 422);
+                }
+                if (!$known) {
+                    throw new GameException('UNKNOWN_TARGET', 'Das Zielsystem ist noch nicht erkundet.', 422);
+                }
+                if (($this->colonies->technologyLevels($empireId)['station_engineering'] ?? 0) < 1) {
+                    throw new GameException('REQUIREMENTS_NOT_MET', sprintf('Forschung „%s“ erforderlich.', $this->content->technology('station_engineering')['name']), 422);
+                }
+                $site = $this->stations->checkSite((int) $f['world_id'], $empireId, $seed, $to);
+                $targetInfo['name'] = $colonyName !== null && trim($colonyName) !== '' ? $this->name($colonyName) : $this->stations->defaultName($seed, $to);
+                $targetInfo['type'] = $site['type'];
+                $targetInfo['kit'] = array_map(static fn (int $v) => Units::toUnits($v), $this->stations->coreCost());
+                $risks[] = ['level' => 'info', 'text' => 'Das Konstruktionsschiff wird zum Stationskern. Der Bausatz wird beim Start aus der Kolonie bezahlt.'];
+                break;
         }
 
         $trip = $this->travel($seed, $from, $to, $stats['speed'], (int) $f['world_speed']);
@@ -491,7 +514,11 @@ final class FleetService implements EventHandler
         if ($load !== [] && $originColony === null) {
             throw new GameException('NOT_AT_COLONY', 'Fracht lässt sich nur im Orbit einer eigenen Kolonie laden.', 422);
         }
-        if ($load !== [] && !in_array($mission, ['transport', 'colonize', 'station'], true)) {
+        $kit = $mission === 'construct' ? $this->stations->coreCost() : [];
+        if ($kit !== [] && $originColony === null) {
+            throw new GameException('NOT_AT_COLONY', 'Der Bausatz für den Stationskern wird im Orbit einer eigenen Kolonie geladen.', 422);
+        }
+        if ($load !== [] && !in_array($mission, ['transport', 'colonize', 'station', 'construct'], true)) {
             throw new GameException('VALIDATION', 'Diese Mission nimmt keine Fracht mit.', 422);
         }
         $aboard = $this->cargo($fleetId);
@@ -511,8 +538,10 @@ final class FleetService implements EventHandler
         $fuelSource = $originColony !== null ? 'colony' : 'fleet';
         $have = $originColony !== null ? $this->colonies->projection($originColony, $nowMs)['stocks'] : $aboard;
         $need = $load;
-        foreach ($fuelMilli as $res => $v) {
-            $need[$res] = ($need[$res] ?? 0) + $v;
+        foreach ([$fuelMilli, $kit] as $extra) {
+            foreach ($extra as $res => $v) {
+                $need[$res] = ($need[$res] ?? 0) + $v;
+            }
         }
         $missing = [];
         foreach ($need as $res => $v) {
@@ -555,6 +584,7 @@ final class FleetService implements EventHandler
             // intern für launch()
             '_fuel' => $fuelMilli,
             '_load' => $load,
+            '_kit' => $kit,
             '_target' => (string) $to,
         ];
     }
@@ -578,10 +608,17 @@ final class FleetService implements EventHandler
                     $this->ledger->debit($worldId, 'colony', $colonyId, $plan['_load'], 'fleet_load', 'fleet', $fleetId, $nowMs);
                     $this->ledger->credit($worldId, 'fleet', $fleetId, $plan['_load'], 'fleet_load', 'colony', $colonyId, $nowMs);
                 }
+                if ($plan['_kit'] !== []) {
+                    $this->ledger->debit($worldId, 'colony', $colonyId, $plan['_kit'], 'station_kit', 'fleet', $fleetId, $nowMs);
+                }
             } else {
                 $this->ledger->debit($worldId, 'fleet', $fleetId, $plan['_fuel'], 'fleet_fuel', 'fleet', $fleetId, $nowMs);
             }
-            $params = $mission === 'colonize' ? ['colony_name' => $plan['target']['name']] : [];
+            $params = match ($mission) {
+                'colonize' => ['colony_name' => $plan['target']['name']],
+                'construct' => ['station_name' => $plan['target']['name'], 'kit' => $plan['_kit']],
+                default => [],
+            };
             $missionId = $this->db->insert('fleet_missions', [
                 'world_id' => $worldId,
                 'empire_id' => (int) $f['empire_id'],
@@ -690,8 +727,71 @@ final class FleetService implements EventHandler
                 return ['mission_id' => (int) $m['id'], 'stationed' => true];
             case 'colonize':
                 return $this->colonize($m, $f, $target, $at);
+            case 'construct':
+                return $this->construct($m, $f, $target, $at);
         }
         return ['skipped' => true];
+    }
+
+    /**
+     * Stationsbau am Ziel: Ein Konstruktionsschiff wird zum Kern, die Fracht ins Stationslager.
+     * Scheitert der Bau (Platz inzwischen belegt), kehrt die Flotte mit dem Bausatz zurück.
+     * @param array<string, mixed> $m
+     * @param array<string, mixed> $f
+     * @return array<string, mixed>
+     */
+    private function construct(array $m, array $f, Coordinate $target, int $at): array
+    {
+        $fleetId = (int) $f['id'];
+        $worldId = (int) $m['world_id'];
+        $empireId = (int) $m['empire_id'];
+        $params = (array) json_decode((string) $m['params_json'], true);
+        $builder = null;
+        foreach ($this->units($fleetId) as $sid => $n) {
+            if ($this->content->ship($sid)['role'] === 'construction') {
+                $builder = $sid;
+                break;
+            }
+        }
+        try {
+            if ($builder === null) {
+                throw new GameException('NO_CONSTRUCTION_SHIP', 'Kein Konstruktionsschiff mehr in der Flotte.', 422);
+            }
+            $name = (string) ($params['station_name'] ?? $this->stations->defaultName((int) $f['world_seed'], $target));
+            $stationId = $this->stations->found($worldId, $empireId, $target, $name, $at);
+        } catch (GameException $e) {
+            $this->returnKit($m, $fleetId, $at);
+            $this->notifier->notify($worldId, $empireId, 'fleet', 'Stationsbau gescheitert', sprintf('%s: %s Die Flotte kehrt mit dem Bausatz zurück.', $f['name'], $e->getMessage()), $at, ['fleet_id' => $fleetId, 'coord' => (string) $target]);
+            return $this->startReturn($m, $at, ['constructed' => false, 'kit_returned' => true, 'reason' => $e->errorCode, 'message' => $e->getMessage()]);
+        }
+        $this->removeUnits($fleetId, $builder, 1);
+        // Mitgebrachte Fracht wird der Grundstock der Station
+        $cargo = $this->cargo($fleetId);
+        if ($cargo !== []) {
+            $this->ledger->debit($worldId, 'fleet', $fleetId, $cargo, 'station_founding', 'station', $stationId, $at);
+            $this->ledger->credit($worldId, 'station', $stationId, $cargo, 'station_founding', 'fleet', $fleetId, $at);
+        }
+        $this->dock($fleetId, (string) $target, $this->ownColonyAt($worldId, $empireId, (string) $target));
+        $this->finish($m, $at, 'completed', ['constructed' => true, 'station_id' => $stationId, 'name' => $name]);
+        if ($this->units($fleetId) === []) {
+            $this->deleteFleet($fleetId);
+        }
+        $this->notifier->notify($worldId, $empireId, 'station', sprintf('Bau von %s begonnen', $name),
+            sprintf('Das Konstruktionsschiff errichtet bei %s den Stationskern.%s', (string) $target, $cargo !== [] ? ' Eingelagert: ' . $this->describeAmounts($cargo) . '.' : ''),
+            $at, ['station_id' => $stationId, 'coord' => (string) $target]);
+        return ['mission_id' => (int) $m['id'], 'station_id' => $stationId];
+    }
+
+    /**
+     * Legt den bezahlten Bausatz eines nicht errichteten Stationskerns als Fracht in die Flotte (einmalig).
+     * @param array<string, mixed> $m
+     */
+    private function returnKit(array $m, int $fleetId, int $at): void
+    {
+        $kit = array_map('intval', (array) (((array) json_decode((string) $m['params_json'], true))['kit'] ?? []));
+        if ($kit !== []) {
+            $this->ledger->credit((int) $m['world_id'], 'fleet', $fleetId, $kit, 'station_kit_return', 'fleet_mission', (int) $m['id'], $at);
+        }
     }
 
     /**
@@ -771,12 +871,17 @@ final class FleetService implements EventHandler
         $origin = (string) $m['origin_coord'];
         $colonyId = $this->ownColonyAt($worldId, $empireId, $origin);
         $this->dock($fleetId, $origin, $colonyId);
+        $result = (array) json_decode((string) ($m['result_json'] ?? '{}'), true);
+        // Zurückgerufener Stationsbau: Bausatz kommt mit zurück
+        if ($m['mission'] === 'construct' && !($result['kit_returned'] ?? false)) {
+            $this->returnKit($m, $fleetId, $at);
+            $result['kit_returned'] = true;
+        }
         $f = $this->fleet($fleetId);
         if ($colonyId !== null) {
             $this->unload($f, $colonyId, $at, 'fleet_return');
         }
-        $result = (array) json_decode((string) ($m['result_json'] ?? '{}'), true);
-        $failed = ($result['colonized'] ?? null) === false;
+        $failed = ($result['colonized'] ?? null) === false || ($result['constructed'] ?? null) === false;
         $this->finish($m, $at, $failed ? 'failed' : 'completed', $result + ['returned_at' => $at]);
         $this->notifier->notify($worldId, $empireId, 'fleet', sprintf('%s zurückgekehrt', $f['name']), sprintf('Die Flotte ist wieder bei %s.', $origin), $at, ['fleet_id' => $fleetId]);
         return ['mission_id' => (int) $m['id'], 'returned' => true];

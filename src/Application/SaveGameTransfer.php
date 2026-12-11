@@ -13,6 +13,9 @@ use Aeternis\GameEngine\Content;
 use Aeternis\Infrastructure\Database\Database;
 use Aeternis\Simulation\EventQueue;
 use Aeternis\Simulation\GameClock;
+use Aeternis\Stations\StationCatalog;
+use Aeternis\Stations\StationGeometry;
+use Aeternis\Stations\StationService;
 use Aeternis\Universe\Coordinate;
 use Aeternis\Universe\UniverseGenerator;
 
@@ -35,6 +38,7 @@ final class SaveGameTransfer
         private readonly UniverseGenerator $universe,
         private readonly GameClock $clock,
         private readonly EventQueue $events,
+        private readonly StationService $stations,
     ) {
     }
 
@@ -89,6 +93,7 @@ final class SaveGameTransfer
             ];
         }
         $out['fleets'] = $this->fleets($worldId);
+        $out['stations'] = $this->stations($worldId);
         return $out;
     }
 
@@ -120,6 +125,101 @@ final class SaveGameTransfer
             ];
         }
         return $out;
+    }
+
+    /**
+     * Raumstationen mit Modulbaum (Eltern als Index), offenen Aufträgen und Lager.
+     * Lagen werden beim Import aus dem Baum neu berechnet und nicht übernommen.
+     * @return list<array<string, mixed>>
+     */
+    private function stations(int $worldId): array
+    {
+        $out = [];
+        foreach ($this->db->fetchAll('SELECT * FROM stations WHERE world_id = ? ORDER BY id', [$worldId]) as $s) {
+            $index = [];
+            $modules = [];
+            foreach ($this->db->fetchAll('SELECT * FROM station_module_instances WHERE station_id = ? ORDER BY id', [(int) $s['id']]) as $m) {
+                $index[(int) $m['id']] = count($modules);
+                $modules[] = [
+                    'definition' => $m['module_definition_id'],
+                    'parent' => $m['parent_module_id'] === null ? null : ($index[(int) $m['parent_module_id']] ?? null),
+                    'point' => $m['connection_point_id'], 'attach' => $m['attach_point_id'], 'roll' => (int) $m['roll'],
+                    'level' => (int) $m['module_level'], 'construction_status' => $m['construction_status'],
+                    'enabled' => $m['operational_status'] !== 'disabled',
+                    'built_at' => $m['built_at'] === null ? null : (int) $m['built_at'],
+                ];
+            }
+            $orders = [];
+            foreach ($this->db->fetchAll("SELECT o.*, b.coord AS payer_coord FROM station_orders o LEFT JOIN colonies c ON o.payer_type = 'colony' AND c.id = o.payer_id LEFT JOIN celestial_bodies b ON b.id = c.body_id WHERE o.station_id = ? AND o.status = 'pending' ORDER BY o.start_at, o.id", [(int) $s['id']]) as $o) {
+                $orders[] = [
+                    'kind' => $o['kind'], 'module' => $o['module_instance_id'] === null ? null : ($index[(int) $o['module_instance_id']] ?? null),
+                    'target_level' => (int) $o['target_level'],
+                    'payer' => $o['payer_type'] === 'colony' ? $o['payer_coord'] : $o['payer_type'],
+                    'cost' => json_decode((string) $o['cost_json'], true), 'start_at' => (int) $o['start_at'], 'finish_at' => (int) $o['finish_at'],
+                ];
+            }
+            $out[] = [
+                'empire_ref' => (int) $s['empire_id'], 'coord' => $s['coord'], 'name' => $s['name'], 'tier' => (int) $s['tier'],
+                'created_at' => (int) $s['created_at'], 'last_settled_at' => (int) $s['last_settled_at'],
+                'stocks' => $this->balances('station', (int) $s['id']), 'modules' => $modules, 'orders' => $orders,
+            ];
+        }
+        return $out;
+    }
+
+    /**
+     * Berechnet die Lage aller Module eines importierten Stationsbaums und prüft Anschlüsse,
+     * Kollisionen und Modulplätze wie beim Bau. Gibt null zurück, wenn der Baum ungültig ist.
+     * @param array<int|string, mixed> $modules
+     * @return list<array{r:list<list<int>>, t:array{0:float,1:float,2:float}}>|null
+     */
+    private function stationLayout(array $modules, int $tier): ?array
+    {
+        $core = StationCatalog::core($this->content->stationModules());
+        $placed = [];
+        $boxes = [];
+        $used = [];
+        $slots = 0;
+        foreach (array_values($modules) as $i => $m) {
+            if (!is_array($m) || !$this->content->hasStationModule((string) ($m['definition'] ?? ''))) {
+                return null;
+            }
+            $def = $this->content->stationModule((string) $m['definition']);
+            $points = array_column($def['connection_points'], null, 'id');
+            $slots += (int) $def['slots'];
+            if ($i === 0) {
+                if ($m['definition'] !== $core || ($m['parent'] ?? null) !== null) {
+                    return null;
+                }
+                $p = ['r' => StationGeometry::identity(), 't' => [0.0, 0.0, 0.0]];
+            } else {
+                $parent = $m['parent'] ?? null;
+                $roll = $m['roll'] ?? null;
+                if ($m['definition'] === $core || !is_int($parent) || $parent < 0 || $parent >= $i || !is_int($roll) || $roll < 0 || $roll > 3) {
+                    return null;
+                }
+                $parentDef = $this->content->stationModule((string) $modules[$parent]['definition']);
+                $pp = array_column($parentDef['connection_points'], null, 'id')[(string) ($m['point'] ?? '')] ?? null;
+                $cp = $points[(string) ($m['attach'] ?? '')] ?? null;
+                $keys = [$parent . ':' . ($m['point'] ?? ''), $i . ':' . ($m['attach'] ?? '')];
+                if ($pp === null || $cp === null || $pp['type'] !== $cp['type'] || isset($used[$keys[0]]) || isset($used[$keys[1]])) {
+                    return null;
+                }
+                $used[$keys[0]] = $used[$keys[1]] = true;
+                $p = StationGeometry::place($placed[$parent]['r'], $placed[$parent]['t'], $pp, $cp, $roll);
+            }
+            $box = StationGeometry::aabb($p['r'], $p['t'], $def['dimensions']);
+            foreach ($boxes as $other) {
+                if (StationGeometry::overlaps($box, $other)) {
+                    return null;
+                }
+            }
+            $boxes[] = $box;
+            $placed[] = $p;
+        }
+        $tiers = (array) (((array) $this->content->balance('stations', []))['tiers'] ?? []);
+        $max = (int) ($tiers[$tier]['slots'] ?? 0);
+        return $placed !== [] && $slots <= $max ? $placed : null;
     }
 
     /**
@@ -317,6 +417,70 @@ final class SaveGameTransfer
                     );
                     $this->db->execute('UPDATE fleet_missions SET event_id = ? WHERE id = ?', [$ev, $missionId]);
                 }
+            }
+            foreach ((array) ($data['stations'] ?? []) as $s) {
+                $empireId = $empireMap[(int) $s['empire_ref']];
+                $coord = Coordinate::parse((string) $s['coord']);
+                $layout = $this->stationLayout((array) $s['modules'], (int) $s['tier']) ?? throw new \LogicException('validiert');
+                $bodyId = $bodyIds[(string) $coord] ?? null;
+                if ($bodyId === null) {
+                    $body = $this->universe->body((int) $w['seed'], $coord);
+                    $bodyId = $bodyIds[(string) $coord] = $this->db->insert('celestial_bodies', [
+                        'world_id' => $worldId, 'coord' => (string) $coord, 'galaxy' => $coord->galaxy, 'sector' => (int) $coord->sector,
+                        'system' => (int) $coord->system, 'planet' => (int) $coord->planet, 'moon' => (int) ($coord->moon ?? 0),
+                        'seed' => (int) $body['seed'], 'generator_version' => (int) $w['generator_version'], 'body_type' => (string) $body['type'], 'created_at' => gmdate('c'),
+                    ]);
+                }
+                $modules = array_values((array) $s['modules']);
+                $stationId = $this->db->insert('stations', [
+                    'world_id' => $worldId, 'empire_id' => $empireId, 'coord' => (string) $coord, 'orbit_body_id' => $bodyId,
+                    'name' => mb_substr((string) $s['name'], 0, 40),
+                    'species_design' => (string) $this->db->fetchValue('SELECT species_id FROM empires WHERE id = ?', [$empireId]),
+                    'tier' => (int) $s['tier'], 'core_definition_id' => (string) $modules[0]['definition'], 'structural_integrity' => 0,
+                    'created_at' => (int) $s['created_at'] + $shift, 'last_settled_at' => (int) $s['last_settled_at'] + $shift,
+                ]);
+                $ids = [];
+                foreach ($modules as $i => $m) {
+                    $euler = StationGeometry::toEuler($layout[$i]['r']);
+                    $ids[$i] = $this->db->insert('station_module_instances', [
+                        'station_id' => $stationId, 'module_definition_id' => (string) $m['definition'],
+                        'parent_module_id' => $i === 0 ? null : $ids[(int) $m['parent']],
+                        'connection_point_id' => $i === 0 ? null : (string) $m['point'], 'attach_point_id' => $i === 0 ? null : (string) $m['attach'],
+                        'roll' => $i === 0 ? 0 : (int) $m['roll'],
+                        'position_x' => $layout[$i]['t'][0], 'position_y' => $layout[$i]['t'][1], 'position_z' => $layout[$i]['t'][2],
+                        'rotation_x' => $euler[0], 'rotation_y' => $euler[1], 'rotation_z' => $euler[2],
+                        'module_level' => (int) $m['level'], 'construction_status' => (string) $m['construction_status'],
+                        'operational_status' => !empty($m['enabled']) ? 'offline' : 'disabled',
+                        'built_at' => isset($m['built_at']) ? (int) $m['built_at'] + $shift : null,
+                    ]);
+                }
+                foreach ((array) ($s['stocks'] ?? []) as $res => $amount) {
+                    if ((int) $amount > 0) {
+                        $this->db->insert('resource_balances', ['world_id' => $worldId, 'holder_type' => 'station', 'holder_id' => $stationId, 'resource_id' => (string) $res, 'amount' => (int) $amount]);
+                    }
+                }
+                foreach ((array) ($s['orders'] ?? []) as $o) {
+                    $payerType = in_array($o['payer'], ['station', 'none'], true) ? (string) $o['payer'] : 'colony';
+                    $payerId = match ($payerType) {
+                        'station' => $stationId,
+                        'none' => null,
+                        default => $colonyByCoord[(string) Coordinate::parse((string) $o['payer'])] ?? null,
+                    };
+                    if ($payerType === 'colony' && $payerId === null) {
+                        $payerType = 'none';
+                    }
+                    $finish = (int) $o['finish_at'] + $shift;
+                    $orderId = $this->db->insert('station_orders', [
+                        'world_id' => $worldId, 'station_id' => $stationId, 'kind' => (string) $o['kind'],
+                        'module_instance_id' => $o['module'] === null ? null : $ids[(int) $o['module']],
+                        'target_level' => (int) $o['target_level'], 'payer_type' => $payerType, 'payer_id' => $payerId,
+                        'cost_json' => json_encode((object) ($o['cost'] ?? []), JSON_THROW_ON_ERROR), 'status' => 'pending',
+                        'start_at' => (int) $o['start_at'] + $shift, 'finish_at' => $finish, 'created_at' => $nowReal,
+                    ]);
+                    $ev = $this->events->schedule($worldId, StationService::EVENT, 'station_order', $orderId, $finish, ['station_id' => $stationId], 100, 1, $nowReal);
+                    $this->db->execute('UPDATE station_orders SET event_id = ? WHERE id = ?', [$ev, $orderId]);
+                }
+                $this->stations->recompute($stationId);
             }
             foreach ($data['empires'] as $e) {
                 if (!empty($e['homeworld'])) {
@@ -554,10 +718,87 @@ final class SaveGameTransfer
                     }
                 }
             }
-            if (isset($m['params']['colony_name'])) {
-                $cn = (string) $m['params']['colony_name'];
-                if (mb_strlen($cn) < 2 || mb_strlen($cn) > 40 || preg_match('/[<>\x00-\x1F]/u', $cn)) {
-                    $fail('Koloniename');
+            foreach (['colony_name', 'station_name'] as $k) {
+                if (isset($m['params'][$k])) {
+                    $cn = (string) $m['params'][$k];
+                    if (mb_strlen($cn) < 2 || mb_strlen($cn) > 40 || preg_match('/[<>\x00-\x1F]/u', $cn)) {
+                        $fail('Name in der Flottenmission');
+                    }
+                }
+            }
+            foreach ((array) ($m['params']['kit'] ?? []) as $res => $amt) {
+                if (!$this->content->hasResource((string) $res) || !is_int($amt) || $amt < 0) {
+                    $fail('Stationsbausatz');
+                }
+            }
+        }
+        // Raumstationen (optional, ab 0.6.0): Modulbaum wird wie beim Bau geprüft, Lagen neu berechnet
+        $stations = $d['stations'] ?? [];
+        if (!is_array($stations) || count($stations) > self::MAX_ITEMS) {
+            $fail('Stationen');
+        }
+        $colonyOwner = [];
+        foreach ((array) $d['colonies'] as $c) {
+            $colonyOwner[$coordOk($c['coord'] ?? '')] = (int) $c['empire_ref'];
+        }
+        $stationCoords = [];
+        $maxTier = count((array) (((array) $this->content->balance('stations', []))['tiers'] ?? []));
+        foreach ($stations as $s) {
+            if (!is_array($s) || !isset($refs[$s['empire_ref'] ?? null]) || !is_int($s['created_at'] ?? null) || !is_int($s['last_settled_at'] ?? null)) {
+                $fail('Station ohne Imperium');
+            }
+            $coord = $coordOk($s['coord'] ?? '');
+            if (Coordinate::parse($coord)->planet === null || isset($stationCoords[$coord])
+                || (isset($colonyOwner[$coord]) && $colonyOwner[$coord] !== $s['empire_ref'])) {
+                $fail('Stationsort');
+            }
+            $stationCoords[$coord] = true;
+            $name = (string) ($s['name'] ?? '');
+            if (mb_strlen($name) < 2 || mb_strlen($name) > 40 || preg_match('/[<>\x00-\x1F]/u', $name)) {
+                $fail('Stationsname');
+            }
+            $tier = $s['tier'] ?? null;
+            $modules = $s['modules'] ?? null;
+            if (!is_int($tier) || $tier < 1 || $tier > $maxTier || !is_array($modules) || !array_is_list($modules) || count($modules) > 500
+                || $this->stationLayout($modules, $tier) === null) {
+                $fail('Stationsmodule');
+            }
+            foreach ($modules as $m) {
+                $def = $this->content->stationModule((string) $m['definition']);
+                if (!is_int($m['level'] ?? null) || $m['level'] < 1 || $m['level'] > (int) $def['max_level']
+                    || !in_array($m['construction_status'] ?? null, ['building', 'complete'], true)
+                    || (isset($m['built_at']) && !is_int($m['built_at']))) {
+                    $fail('Stationsmodule');
+                }
+            }
+            foreach ((array) ($s['stocks'] ?? []) as $res => $amt) {
+                if (!$this->content->hasResource((string) $res) || !is_int($amt) || $amt < 0 || $amt > PHP_INT_MAX / 4) {
+                    $fail('Stationslager');
+                }
+            }
+            $orders = $s['orders'] ?? [];
+            if (!is_array($orders) || count($orders) > 50) {
+                $fail('Stationsaufträge');
+            }
+            foreach ($orders as $o) {
+                $mod = $o['module'] ?? null;
+                if (!is_array($o) || !in_array($o['kind'] ?? null, ['build', 'upgrade', 'tier', 'core'], true)
+                    || !is_int($o['target_level'] ?? null) || $o['target_level'] < 1
+                    || !is_int($o['start_at'] ?? null) || !is_int($o['finish_at'] ?? null) || $o['finish_at'] <= $o['start_at']
+                    || ($o['kind'] === 'tier' ? $mod !== null : (!is_int($mod) || !isset($modules[$mod])))
+                    || !is_string($o['payer'] ?? null)) {
+                    $fail('Stationsaufträge');
+                }
+                if (!in_array($o['payer'], ['station', 'none'], true)) {
+                    $payer = $coordOk($o['payer']);
+                    if (($colonyOwner[$payer] ?? null) !== $s['empire_ref']) {
+                        $fail('Stationsaufträge');
+                    }
+                }
+                foreach ((array) ($o['cost'] ?? []) as $res => $amt) {
+                    if (!$this->content->hasResource((string) $res) || !is_int($amt) || $amt < 0) {
+                        $fail('Stationsaufträge');
+                    }
                 }
             }
         }

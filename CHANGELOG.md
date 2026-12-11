@@ -2,6 +2,35 @@
 
 Alle nennenswerten Änderungen. Format angelehnt an „Keep a Changelog“, Versionierung nach SemVer.
 
+## [0.6.0] – 2026-12-11
+
+### Hinzugefügt
+- **Raumstationen (Phase 3, Schritt 1):**
+  - Neue Technologie „Raumstationstechnik“ (7 Stufen); sie schaltet Stationen und deren Ausbaustufen frei.
+  - Neue Flottenmission **Stationsbau**: Ein Konstruktionsschiff errichtet den Stationskern im Orbit eines Himmelskörpers. Der Bausatz wird beim Start bezahlt; ist der Platz bei Ankunft belegt, bringt die Flotte ihn zurück.
+  - 16 Module in sechs Kategorien: Kern, Korridor, Knoten, Träger, Solarflächen, Kern- und Fusionsreaktor, Andockarm, Lager, Laserturm, Schild, Erzförderer, Gassammler, Sensorphalanx.
+  - Anbau an Anschlusspunkten mit Vierteldrehungen; der Server prüft Kollision, Anschlusstypen, Modulplätze, Technik und Orbit.
+  - Energie mit fester Versorgungsreihenfolge, abschaltbare Module.
+  - Bauwarteschlange (3 Aufträge) mit Zahlerwahl (Stationslager oder Kolonie im selben System) und Stornierung; Modulausbau, Abriss mit 50 % Erstattung, Ausbaustufen 1–7 (4 bis 96 Modulplätze).
+  - Förderung ins Stationslager bis zur Lagergrenze; Sensoren entdecken Nachbarsysteme.
+- **Stationseditor (Three.js):**
+  - 3D-Ansicht mit Kamera zum Drehen und Zoomen.
+  - Prozedurale Module je Form, gestaltet nach Spezies und in den Imperiumsfarben; Bauzustände sichtbar (Drahtgitter, gedunkelt).
+  - Freie Anschlusspunkte als Kugeln und als Liste; Geistermodell mit sofortiger Kollisionsanzeige; Planvorschau mit Kosten, Energie und Werten vorher/nachher.
+  - Reiter für Module und Station, Warteschlange.
+- **Stationsübersicht** mit Vorschaubildern, die nur bei sichtbaren Änderungen neu gerendert werden (`config_hash`).
+- Systemansicht: Knopf „Station errichten“; der Flottendialog bietet „Stationsbau“ mit Namensfeld und zeigt den Bausatz in der Vorschau.
+- API: `GET /worlds/{id}/stations`, `GET /stations/{id}`, `POST /stations/{id}/rename|module-plan|modules|tier`, `POST /stations/{id}/modules/{module}/upgrade|toggle`, `DELETE /stations/{id}/modules/{module}`, `DELETE /stations/{id}/orders/{order}`.
+- Migration 0006: Stationsaufträge, Anbaudaten der Module, eine Station je Himmelskörper, Mission `construct`.
+- Export/Import enthält Stationen. Beim Import werden die Lagen aus dem Modulbaum neu berechnet und wie beim Bau geprüft.
+
+### Geändert
+- Ein in der System- oder Sektoransicht vorgemerktes Flottenziel bleibt erhalten, bis eine Mission startet oder es verworfen wird. Vorher ging es verloren, wenn man zuerst eine Flotte bildete.
+- E2E-Testlimit auf 240 s erhöht: Software-WebGL im Container überschritt 120 s.
+
+### Sicherheit
+- Stationsbau ist ein neuer Pfad an Himmelskörpern. Neue Tests im Heimatplanetenschutz: kein Stationsbau am fremden Heimatplaneten, weder per Mission noch direkt. Stationen bezahlen nur aus eigenen Beständen im selben System. Manipulierte Spielstände mit Stationen über fremden Kolonien, überlappenden Modulen oder zweitem Kern werden abgewiesen.
+
 ## [0.5.0] – 2026-12-11
 
 ### Hinzugefügt

@@ -52,6 +52,7 @@ Der HTTP-Kernel bildet Trigger-Fehler (`HOMEWORLD_PROTECTED: …`) auf `403 HOME
 - Nur vollständiges Löschen der Welt entfernt den Heimatplaneten; ohne Marker scheitert es.
 - Manipulierter Import ohne Heimatplanet abgewiesen, ohne Rückstände.
 - Flotten (0.5.0): Kolonisieren eines fremden oder des eigenen Heimatplaneten → `ALREADY_COLONIZED`; Transport und Stationierung bei fremden Heimatplaneten → `INVALID_TARGET`; `ColonyOwnershipService::establish` auf besetztem Körper → `ALREADY_COLONIZED`; zweite Kolonie per SQL auf demselben Körper scheitert an `UNIQUE colonies.body_id`. Neue Kolonien entstehen ausschließlich über `establish` und nie als Heimatplanet.
+- Raumstationen (0.6.0): Stationsbau (`construct`) am fremden Heimatplaneten → `INVALID_TARGET`, ebenso `StationService::found` direkt. Stationen verändern keine Kolonie: Sie bezahlen nur aus dem eigenen Lager oder eigenen Kolonien im selben System (`INVALID_PAYER`). Ein Import mit einer Station über einer fremden Kolonie wird abgewiesen (`StationTest`).
 
 `tests/Unit/HomeworldGuardTest.php`: Reserve, Plünderungsanteil, Schutzzeit, Mindestinfrastruktur, Störungsdauer.
 

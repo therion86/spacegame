@@ -26,6 +26,7 @@ final class Content
     private array $universe;
     /** @var array<string, array<string, mixed>> */
     private array $stationModules;
+    private float $stationLevelGain;
     /** @var array<string, int> */
     private array $versions;
 
@@ -51,6 +52,7 @@ final class Content
         $this->buildings = $b['buildings'];
         $this->species = $s['species'];
         $this->stationModules = $m['modules'];
+        $this->stationLevelGain = (float) ($m['level_gain'] ?? 0.5);
         $this->balance = $load('balance/balance.php');
         $this->universe = $load('balance/universe.php');
         $this->versions = [
@@ -152,6 +154,23 @@ final class Content
         return $this->stationModules;
     }
 
+    /** @return array<string, mixed> */
+    public function stationModule(string $id): array
+    {
+        return $this->stationModules[$id] ?? throw new \OutOfBoundsException("Unbekanntes Stationsmodul: $id");
+    }
+
+    public function hasStationModule(string $id): bool
+    {
+        return isset($this->stationModules[$id]);
+    }
+
+    /** Zuwachs der Modulwerte je Stufe über 1 (Faktor 1 + gain × (Stufe − 1)). */
+    public function stationLevelGain(): float
+    {
+        return $this->stationLevelGain;
+    }
+
     public function balance(string $key, mixed $default = null): mixed
     {
         return $this->balance[$key] ?? $default;
@@ -194,6 +213,7 @@ final class Content
         // Technologiebaum: DAG, Verweise, Erreichbarkeit (auch über Gebäude)
         \Aeternis\Research\TechTree::validate($this->technologies, $this->buildings, $this->resources);
         \Aeternis\Ships\ShipCatalog::validate($this->ships, $this->technologies, $this->buildings, $this->resources);
+        \Aeternis\Stations\StationCatalog::validate($this->stationModules, $this->technologies, $this->resources, (array) ($this->balance['stations'] ?? []));
     }
 
     /** @param array<string, int> $state 1 = in Bearbeitung, 2 = fertig */

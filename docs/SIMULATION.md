@@ -44,6 +44,7 @@ Registrierte Typen:
 - `ship.complete` → `ShipyardService::handle`: alle bis `run_at` fälligen Schiffe eines Werftauftrags in den Hangar, nächstes Schiff planen; nach dem letzten Meldung (0.4.0, siehe `SHIPS.md`).
 - `fleet.arrive` → `FleetService::handle`: Missionswirkung am Ziel (Erkundung, Entladen, Stationierung, Gründung über `ColonyOwnershipService::establish`), betroffene Kolonien vorher bis `run_at` abrechnen; bei Hin- und Rückflug wird `fleet.return` geplant (0.5.0, siehe `FLEETS.md`).
 - `fleet.return` → `FleetService::handle`: Flotte dockt an der Startkolonie an, Fracht wird entladen, die Mission endet als `completed` bzw. `failed` (0.5.0).
+- `station.order_complete` → `StationService::handle`: Station bis `run_at` abrechnen (Förderung ins Lager, analytisch bis zur Lagergrenze), dann Modul fertigstellen bzw. Stufe erhöhen, Betriebszustand und Konfigurations-Hash neu berechnen; steigt der Sensorwert, werden Nachbarsysteme entdeckt. Gründung über `fleet.arrive` mit Mission `construct` (0.6.0, siehe `STATION_SYSTEM.md`).
 
 ## Worker (`bin/worker.php`)
 

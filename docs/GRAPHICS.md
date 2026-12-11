@@ -6,6 +6,7 @@
 - Eigene GLSL-Shader in `public/js/render/shaders.js`; Szenenaufbau in `public/js/render/planet.js`.
 - Karten: Canvas 2D (`render/maps.js`), Sonnensystem: SVG mit gerenderten Vorschaubildern (`ui/systemView.js`).
 - Sternenhintergrund: Canvas 2D (`render/starfield.js`).
+- Raumstationen: prozedurale Module je `visual.shape` mit Standardmaterialien, Licht und Speziesgestaltung in `render/station.js`; Vorschaubilder je `config_hash` (siehe `STATION_EDITOR.md`).
 
 ## Planetenrenderer
 

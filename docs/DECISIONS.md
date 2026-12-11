@@ -79,3 +79,21 @@ Flüge in andere Galaxien lehnt die Planung mit `OUT_OF_RANGE` ab. Unterhalt und
 
 ## D-026 Missionsprotokoll überdauert die Flotte (Migration 0005)
 `fleet_missions.fleet_id` ist seit Migration 0005 nullable mit `ON DELETE SET NULL` (vorher `CASCADE`). Eine Prüfung verlangt, dass laufende Missionen eine Flotte haben. **Warum:** Beim Test im Docker-Stack verschwand die Kolonisierungsmission samt Protokoll, weil die Flotte nur aus dem verbrauchten Kolonieschiff bestand und gelöscht wurde. Migration 0004 war zu diesem Zeitpunkt schon in einer Datenbank angewandt und wurde gemäß Projektregel 6 nicht verändert.
+
+## D-027 Stationsmodule nur an Anschlusspunkten, Drehung in Vierteldrehungen
+Module werden ausschließlich an Anschlusspunkten mit Achsennormalen angebaut; die Drehung um die Anschlussachse ist auf 0°, 90°, 180°, 270° beschränkt (`roll`). Der Server rechnet die Lage selbst aus (`StationGeometry`), der Client nur zur Vorschau mit identischem Code. **Warum:** Mit 24 ganzzahligen Drehmatrizen sind Lage, Hüllen und Kollision exakt und auf beiden Seiten bitgleich; der Client kann keine Lage einschleusen. Freie Platzierung bleibt eine offene Entscheidung (`STATION_EDITOR.md`).
+
+## D-028 Bausatz beim Start, Rückgabe als Fracht
+Der Kern einer Station kostet so viel wie die Moduldefinition `core_outpost` und wird beim Start der Mission `construct` aus der Kolonie bezahlt, an der die Flotte liegt. Scheitert der Bau oder wird die Flotte zurückgerufen, liegt der Bausatz als Fracht in der Flotte. **Warum:** Wie Treibstoff (D-022) wird alles beim Start fällig; der Spieler sieht die Kosten in der Vorschau, und bei der Ankunft ist keine Kolonie als Zahler mehr nötig. Als Fracht geht nichts verloren, auch wenn die Startkolonie inzwischen aufgegeben wurde.
+
+## D-029 Zahler: Stationslager oder Kolonie im selben System
+Aufträge einer Station bezahlt entweder ihr Lager oder eine eigene Kolonie im selben Sternsystem. **Warum:** Ein imperiumsweiter Zugriff auf alle Lager würde Transport und Logistik bedeutungslos machen; ferne Stationen werden über Fracht (Mission `construct` mit Ladung) oder ihre eigene Förderung versorgt. Stornierungen erstatten an den ursprünglichen Zahler.
+
+## D-030 Energiepriorität nach Kategorie, Abriss mit 50 %
+Fehlt Energie, werden Verbraucher in der Reihenfolge Struktur, Verteidigung, Logistik, Industrie, Forschung, Energie versorgt, innerhalb einer Kategorie nach Baureihenfolge; der Rest ist „ohne Energie“. Abriss erstattet 50 % der Kosten aller Stufen ins Stationslager und ist nur für Blattmodule ohne offenen Auftrag erlaubt. **Warum:** Eine feste, im Editor erklärte Reihenfolge ist vorhersehbar und braucht keine Einstellung; Abriss nur an Blättern hält die Station immer zusammenhängend.
+
+## D-031 Kennwerte ohne Wirkung werden angezeigt, nicht verrechnet
+Andockplätze, Verteidigung und Schild stehen in den Stationswerten, wirken aber erst mit Andocken von Flotten bzw. Kampf (Phase 5). Unterhalt und Personal werden nicht abgerechnet. **Warum:** Projektregel 1 – die Werte sind echte, aus den Modulen berechnete Zahlen; erfundene Wirkungen oder Kosten wären Platzhalter. Wie bei Schiffen (D-020) folgt Unterhalt mit Phase 4.
+
+## D-032 Stationen im Spielstand: Baum statt Koordinaten
+Der Export enthält je Modul nur Definition, Elternindex, Anschlusspunkte, `roll`, Stufe und Zustand; Positionen und Drehungen werden beim Import neu berechnet und wie beim Bau geprüft. **Warum:** Ein manipulierter Spielstand kann so keine überlappenden oder freischwebenden Module, keinen zweiten Kern und keine überzähligen Modulplätze erzeugen. `FORMAT_VERSION` bleibt 1, weil der Abschnitt `stations` optional ist und ältere Spielstände unverändert gültig bleiben.
