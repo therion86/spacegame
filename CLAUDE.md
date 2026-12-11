@@ -37,6 +37,7 @@ Diese Datei gilt für jede Weiterentwicklung. Die vollständige Spezifikation st
 | Docker | `Dockerfile`, `compose.yaml`, `docker/` | `docs/DOCKER.md`, `docs/BACKUP_RESTORE.md` |
 | Forschung | `config/technologies/`, `src/Research/`, `views/research.js` | `docs/RESEARCH.md` |
 | Schiffbau | `config/ships/`, `src/Ships/`, `views/shipyard.js`, `ui/shipArt.js` | `docs/SHIPS.md` |
+| Flotten, Missionen | `src/Fleets/`, `views/fleets.js`, Tabellen `fleets*` (0004, 0005) | `docs/FLEETS.md` |
 | Raumstationen (Phase 3) | `config/station_modules/`, Tabellen `stations*` | `docs/STATION_SYSTEM.md`, `docs/STATION_EDITOR.md` |
 
 ## Lokale Besonderheit

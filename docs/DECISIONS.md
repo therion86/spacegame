@@ -61,3 +61,21 @@ Ein Werftauftrag plant immer nur das Ereignis des nächsten Schiffs; der Handler
 
 ## D-020 Unterhalt und Treibstoff erst mit Flotten
 Die Schiffstypen tragen Treibstoffverbrauch und Besatzung als Kennwerte, abgerechnet wird aber noch nichts, und die Oberfläche zeigt keinen Unterhalt an. **Warum:** Projektregel 1 (keine Platzhalterwerte). Verbrauch entsteht erst bei Flügen (Flottenmissionen) bzw. mit dem Bevölkerungssystem (Phase 4).
+
+## D-021 Flottenfracht in `resource_balances`
+Fracht liegt nicht in einer eigenen Tabelle `fleet_cargo`, sondern als Bestand mit Halter `fleet` in `resource_balances`, gebucht über `resource_transactions`. **Warum:** Ein einziger Buchungsweg für alle Bestände. Laden, Entladen und Treibstoff erscheinen im Journal, und dieselben Prüfungen gegen negative Bestände gelten auch für Flotten.
+
+## D-022 Treibstoff beim Start, aus Kolonie oder Fracht
+Der gesamte Treibstoff einer Mission (bei Hin- und Rückflug beide Etappen) wird beim Start in Deuterium abgebucht. Er kommt aus der Kolonie, an der die Flotte angedockt ist, sonst aus der eigenen Fracht. Ein Rückruf erstattet nichts. **Warum:** Kein Ereignis je Etappe nötig, und eine Flotte bleibt nie mit leerem Tank fern der Heimat liegen. Die Vorschau zeigt den vollen Betrag vor dem Start.
+
+## D-023 Missionswirkung zum Ankunftszeitpunkt
+Ankunft und Rückkehr sind je ein geplantes Ereignis (`fleet.arrive`, `fleet.return`). Die Wirkung (Erkundung, Entladen, Gründung) entsteht genau dann, und Kolonien werden vorher bis zu diesem Zeitpunkt abgerechnet. Ein Kolonisierungsziel wird erst bei der Ankunft geprüft und nicht reserviert. **Warum:** Der Spielzustand bleibt online und offline gleich (Projektregel 4). Eine Reservierung wäre in Phase 4/5 (KI, Diplomatie) eine verdeckte Besitzregel.
+
+## D-024 Kolonisierungsschwelle und Startausstattung
+Kolonisiert wird nur bei einer Bewohnbarkeit von mindestens 30 % für die eigene Spezies (`colonize_min_habitability`). Eine neue Kolonie startet mit Kolonieverwaltung Stufe 1 (`colony_start_buildings`). Ihr Grundstock ist die mitgebrachte Fracht. **Warum:** Ohne Schwelle wären lebensfeindliche Welten sinnlose Kolonien ohne Wachstum. Die Startausstattung macht die Kolonie sofort baufähig, und Fracht mitzunehmen ist eine echte Entscheidung.
+
+## D-025 Keine intergalaktischen Flüge, kein Unterhalt
+Flüge in andere Galaxien lehnt die Planung mit `OUT_OF_RANGE` ab. Unterhalt und Besatzung werden weiterhin nicht abgerechnet. **Warum:** Intergalaktische Reisen sind laut Spezifikation Endgame (Phase 7). Unterhalt braucht Bevölkerung und Credits-Kreislauf (Phase 4, D-020).
+
+## D-026 Missionsprotokoll überdauert die Flotte (Migration 0005)
+`fleet_missions.fleet_id` ist seit Migration 0005 nullable mit `ON DELETE SET NULL` (vorher `CASCADE`). Eine Prüfung verlangt, dass laufende Missionen eine Flotte haben. **Warum:** Beim Test im Docker-Stack verschwand die Kolonisierungsmission samt Protokoll, weil die Flotte nur aus dem verbrauchten Kolonieschiff bestand und gelöscht wurde. Migration 0004 war zu diesem Zeitpunkt schon in einer Datenbank angewandt und wurde gemäß Projektregel 6 nicht verändert.

@@ -17,7 +17,7 @@ export default {
   difficulty: { easy: 'Leicht', normal: 'Normal', hard: 'Schwer', brutal: 'Brutal' },
   categories: {
     all: 'Alle', extraction: 'Rohstoffgewinnung', energy: 'Energie', industry: 'Industrie', population: 'Bevölkerung',
-    research: 'Forschung', logistics: 'Logistik', development: 'Planetare Entwicklung', shipbuilding: 'Schiffbau', military: 'Militär', colony: 'Kolonie', construction: 'Bau', system: 'System',
+    research: 'Forschung', logistics: 'Logistik', development: 'Planetare Entwicklung', shipbuilding: 'Schiffbau', military: 'Militär', colony: 'Kolonie', construction: 'Bau', system: 'System', fleet: 'Flotten',
   },
   modifiers: {
     research_output: 'Forschung', trade_net: 'Netto-Handelsertrag', colonization_speed: 'Kolonisierungstempo', weapon_strength: 'Waffenstärke',
@@ -28,6 +28,7 @@ export default {
     ship_cost: 'Schiffsbaukosten', energy_output: 'Energieerzeugung', agriculture_output: 'Landwirtschaft', storage_capacity: 'Lagerkapazität', build_speed: 'Bautempo', ship_build_speed: 'Schiffbautempo',
   },
   shipClasses: { civil: 'Zivil', military: 'Militär' },
+  missions: { explore: 'Erkundung', transport: 'Transport', station: 'Stationierung', colonize: 'Kolonisierung' },
   shipRoles: { probe: 'Sonde', scout: 'Aufklärung', transport: 'Transport', colony: 'Kolonisierung', construction: 'Konstruktion' },
   weaponTypes: { laser: 'Laser' },
   shipStats: {

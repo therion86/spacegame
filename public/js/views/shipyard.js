@@ -163,5 +163,5 @@ export async function shipyardView(screen) {
           s.available ? h('div', { class: 'row', style: { gap: '6px' } }, qty, maxBtn, btn) : h('span', { class: 'tag warn' }, 'gesperrt')))));
   }
   pad.append(h('p', { class: 'faint', style: { fontSize: '0.82rem', marginTop: '14px' } },
-    'Geschwindigkeit in Lichtjahren je Stunde, ein Sektor misst 40 Lichtjahre. Flottenmissionen, Treibstoffverbrauch und Unterhalt folgen im nächsten Schritt von Phase 2.'));
+    'Geschwindigkeit in Lichtjahren je Stunde, ein Sektor misst 40 Lichtjahre. Fertige Schiffe werden unter „Flotten“ zu Verbänden zusammengestellt und auf Missionen geschickt; Unterhalt folgt in einer späteren Phase.'));
 }

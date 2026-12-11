@@ -36,6 +36,18 @@ return [
         'max_quantity' => 50,         // Schiffe je Auftrag
         'speedup_per_level' => 0.15,  // je Werftstufe über 1
     ],
+    // Flotten und Missionen (Aeternis\Fleets\FleetService, docs/FLEETS.md)
+    // Flugzeit = Lichtjahre / Überlichttempo des langsamsten Schiffs + Unterlichtstrecke (AE) / sublight_au_per_hour,
+    // geteilt durch die Weltgeschwindigkeit. Der Faltantrieb springt erst außerhalb der Schwerkraftsenke eines
+    // Sterns; im Heimat- und Zielsystem fliegen Schiffe unterlicht vom bzw. zum Orbit ihres Himmelskörpers.
+    'fleets' => [
+        'sublight_au_per_hour' => 6.0,
+        'min_flight_seconds' => 60,       // auch Flüge im selben Orbit dauern mindestens so lange
+        'max_name_length' => 40,
+        'colonize_min_habitability' => 30, // Mindestbewohnbarkeit für Kolonieschiffe (Heimatwelt: 55)
+        'colony_start_buildings' => ['colony_hq' => 1],
+        'explore_neighbours_per_sensor' => 1, // zusätzlich entdeckte Nachbarsysteme je Sensorstufe
+    ],
     'refund_queued' => 1.0,       // noch nicht begonnene Aufträge
     'refund_in_progress' => 0.75, // bereits laufender Auftrag
 

@@ -34,6 +34,31 @@ final class ColonyOwnershipService
         });
     }
 
+    /**
+     * Gründet eine neue (Nicht-Heimat-)Kolonie auf einem unbesiedelten Himmelskörper, z. B. durch ein
+     * Kolonieschiff. Ein besiedelter Körper – insbesondere jeder Heimatplanet – kann so nie übernommen
+     * werden (zusätzlich gesichert durch UNIQUE colonies.body_id).
+     * @return int ID der neuen Kolonie
+     */
+    public function establish(int $worldId, int $empireId, int $bodyId, string $name, int $at): int
+    {
+        return $this->db->transaction(function () use ($worldId, $empireId, $bodyId, $name, $at): int {
+            if ($this->db->fetchValue('SELECT 1 FROM colonies WHERE body_id = ?', [$bodyId])) {
+                throw new GameException('ALREADY_COLONIZED', 'Dieser Himmelskörper ist bereits besiedelt.', 409);
+            }
+            return $this->db->insert('colonies', [
+                'world_id' => $worldId,
+                'body_id' => $bodyId,
+                'empire_id' => $empireId,
+                'name' => $name,
+                'is_homeworld' => 0,
+                'founded_at' => $at,
+                'last_settled_at' => $at,
+                'development_stage' => 1,
+            ]);
+        });
+    }
+
     public function abandon(int $colonyId): void
     {
         $this->remove($colonyId, 'abandon');

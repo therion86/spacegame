@@ -8,6 +8,7 @@ use Aeternis\Buildings\BuildingRules;
 use Aeternis\Buildings\BuildQueueService;
 use Aeternis\Research\ResearchService;
 use Aeternis\Ships\ShipyardService;
+use Aeternis\Fleets\FleetService;
 use Aeternis\Domain\Colony\ColonyOwnershipService;
 use Aeternis\Domain\Colony\ColonyService;
 use Aeternis\Domain\Colony\Development;
@@ -31,7 +32,7 @@ use Aeternis\Universe\UniverseGenerator;
  */
 final class App
 {
-    public const VERSION = '0.4.5';
+    public const VERSION = '0.5.0';
 
     public readonly string $root;
     public readonly Database $db;
@@ -50,6 +51,7 @@ final class App
     public readonly BuildQueueService $buildQueue;
     public readonly ResearchService $research;
     public readonly ShipyardService $shipyard;
+    public readonly FleetService $fleets;
     public readonly HomeworldGuard $homeworldGuard;
     public readonly ColonyOwnershipService $ownership;
     public readonly WorldService $worlds;
@@ -87,6 +89,9 @@ final class App
         $this->homeworldGuard = new HomeworldGuard($this->content);
         $this->ownership = new ColonyOwnershipService($this->db, $this->homeworldGuard);
         $this->worlds = new WorldService($this->db, $this->content, $this->universe, $this->ledger, $this->clock, $this->notifier, self::flag($env['DEV_MODE'] ?? false));
+        $this->fleets = new FleetService($this->db, $this->content, $this->universe, $this->colonies, $this->ledger, $this->events, $this->notifier, $this->ownership, $this->worlds);
+        $this->processor->register(FleetService::EVENT_ARRIVE, $this->fleets);
+        $this->processor->register(FleetService::EVENT_RETURN, $this->fleets);
         $this->universeView = new UniverseService($this->db, $this->content, $this->universe);
         $this->saves = new SaveGameTransfer($this->db, $this->content, $this->universe, $this->clock, $this->events);
         $this->users = new UserService($this->db);

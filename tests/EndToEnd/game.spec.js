@@ -90,6 +90,13 @@ test('Neues Spiel → freie Heimatweltwahl → Gründung → Gebäudebau', async
   await expect(page.locator('.shipyard-view')).toContainText('noch keine Orbitalwerft');
   await page.screenshot({ path: 'screenshots/06e-shipyard.png' });
 
+  // Flotten: ohne Schiffe leer, mit Hinweis auf die Werft
+  await page.locator('.nav-item', { hasText: 'Flotten' }).first().click();
+  await expect(page.locator('.fleets-view .h1')).toHaveText('Flotten');
+  await expect(page.locator('.fleets-view .fleet-empty')).toContainText('Noch keine Flotten');
+  await expect(page.locator('.fleets-view')).toContainText('In keinem Hangar warten Schiffe');
+  await page.screenshot({ path: 'screenshots/06f-fleets.png' });
+
   // Sonnensystem- und Galaxieansicht
   await page.locator('.nav-item', { hasText: 'Sonnensystem' }).first().click();
   await page.waitForTimeout(1200);
@@ -109,6 +116,8 @@ test('API schützt den Heimatplaneten und verlangt CSRF', async ({ request }) =>
   const s = await (await request.get('/api/v1/session')).json();
   const noCsrf = await request.post('/api/v1/worlds', { data: { name: 'x' } });
   expect(noCsrf.status()).toBe(403);
+  const fleetNoCsrf = await request.post('/api/v1/fleets', { data: { colony_id: 1, name: 'xx', ships: {} } });
+  expect(fleetNoCsrf.status()).toBe(403);
   const worlds = await (await request.get('/api/v1/worlds')).json();
   const active = worlds.worlds.find((w) => w.status === 'active');
   test.skip(!active, 'Kein aktiver Spielstand vorhanden');

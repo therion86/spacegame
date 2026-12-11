@@ -72,6 +72,21 @@ JSON über HTTP. Implementiert in `src/Http/Kernel.php`.
 | DELETE | `/ship-orders/{id}` | Letzten Werftauftrag stornieren: fertige Schiffe bleiben, begonnenes 75 %, übrige 100 % Erstattung |
 | POST | `/colonies/{id}/abandon` | Kolonie aufgeben – für Heimatplaneten immer `403 HOMEWORLD_PROTECTED` |
 
+### Flotten und Missionen (siehe `FLEETS.md`)
+| Methode | Pfad | Beschreibung |
+|---|---|---|
+| GET | `/worlds/{id}/fleets` | Flotten des Imperiums (Schiffe, Tempo, Reichweite, Frachtraum, Fracht, laufende Mission), Hangars je Kolonie, letzte 10 abgeschlossene Missionen, `missions`, `transportable` |
+| POST | `/fleets` | `colony_id`, `name`, `ships` (`{ship_id: Anzahl}`) → 201 `fleet_id`. Fehler: `NOT_ENOUGH_SHIPS`, `NO_SHIPS`, `INVALID_QUANTITY`, `UNKNOWN_SHIP` |
+| POST | `/fleets/{id}/rename` | `name` |
+| POST | `/fleets/{id}/split` | `ships`, `name` → 201 `fleet_id` der neuen Flotte (nur angedockt) |
+| POST | `/fleets/{id}/merge` | `fleet_id` der aufzunehmenden Flotte (beide angedockt am selben Ort, sonst `NOT_SAME_LOCATION`) |
+| DELETE | `/fleets/{id}` | Auflösen: Schiffe in den Hangar, Fracht ins Lager (nur bei eigener Kolonie, sonst `NOT_AT_COLONY`) |
+| POST | `/fleets/{id}/mission-plan` | `mission` (`explore`/`transport`/`station`/`colonize`), `target` (Koordinate), optional `cargo`, `colony_name` → Vorschau ohne Wirkung (`plan`: Flugzeit, Ankunft, Rückkehr, Treibstoff, Fracht, `missing`, `risks`, `can_launch`) |
+| POST | `/fleets/{id}/missions` | wie Vorschau, startet die Mission → 201. Fehler: `FLEET_BUSY`, `INVALID_TARGET`, `UNKNOWN_TARGET`, `OUT_OF_RANGE`, `NO_COLONY_SHIP`, `UNSUITABLE_PLANET`, `ALREADY_COLONIZED`, `CARGO_EXCEEDS_CAPACITY`, `NOT_AT_COLONY`, `INSUFFICIENT_RESOURCES` |
+| POST | `/fleets/{id}/recall` | Rückruf auf dem Hinflug → `return_at`; sonst `409 NOT_RECALLABLE` |
+
+Fremde Flotten liefern wie fremde Kolonien `404`.
+
 ### Meldungen
 | Methode | Pfad | Beschreibung |
 |---|---|---|

@@ -50,6 +50,7 @@ final class I18nCoverageTest extends TestCase
             'researchAreas' => array_values(array_unique(array_column($c->technologies(), 'area'))),
             'shipClasses' => array_values(array_unique(array_column($c->ships(), 'class'))),
             'shipRoles' => array_values(array_unique(array_column($c->ships(), 'role'))),
+            'missions' => \Aeternis\Fleets\FleetService::MISSIONS,
             'weaponTypes' => array_values(array_filter(array_unique(array_map(static fn ($s) => $s['stats']['weapon_type'], $c->ships())))),
             'planetTypes' => ['terran', 'desert', 'ice', 'ocean', 'volcanic', 'toxic', 'crystal', 'barren', 'gas_giant', 'ice_giant', 'super_earth', 'dwarf', 'asteroid_belt'],
         ];

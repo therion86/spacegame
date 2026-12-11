@@ -296,6 +296,66 @@ final class ApiTest extends GameTestCase
         self::assertSame([], $far['bodies']);
     }
 
+    public function testFleetEndpoints(): void
+    {
+        $this->boot();
+        [, $d] = $this->call('POST', '/api/v1/worlds', ['name' => 'Flotte', 'empire_name' => 'Flottenreich', 'species_id' => 'terran', 'seed' => 'fleet-api', 'speed' => 1]);
+        $wid = $d['world']['id'];
+        [, $fd] = $this->call('POST', "/api/v1/worlds/$wid/found", ['coord' => $this->findHomeworldCoord((int) $d['world']['seed']), 'colony_name' => 'Hafen']);
+        $cid = $fd['colony_id'];
+        $home = (string) $this->app->db->fetchValue('SELECT b.coord FROM colonies c JOIN celestial_bodies b ON b.id = c.body_id WHERE c.id = ?', [$cid]);
+
+        [$s, $ov] = $this->call('GET', "/api/v1/worlds/$wid/fleets");
+        self::assertSame(200, $s);
+        self::assertSame([], $ov['fleets']);
+        self::assertSame(['explore', 'transport', 'station', 'colonize'], $ov['missions']);
+        self::assertContains('metal', $ov['transportable']);
+        self::assertNotContains('credits', $ov['transportable']);
+
+        $this->app->db->execute("INSERT INTO ship_inventories (colony_id, ship_id, count) VALUES (?, 'probe', 2)", [$cid]);
+        [$s] = $this->call('POST', '/api/v1/fleets', ['colony_id' => $cid, 'name' => 'Späher', 'ships' => ['probe' => 2]], [], false);
+        self::assertSame(403, $s, 'CSRF ist Pflicht');
+        [$s, $err] = $this->call('POST', '/api/v1/fleets', ['colony_id' => $cid, 'name' => 'Späher', 'ships' => ['probe' => 3]]);
+        self::assertSame(422, $s);
+        self::assertSame('NOT_ENOUGH_SHIPS', $err['error']['code']);
+        [$s, $cr] = $this->call('POST', '/api/v1/fleets', ['colony_id' => $cid, 'name' => 'Späher', 'ships' => ['probe' => 2]]);
+        self::assertSame(201, $s, json_encode($cr));
+        $fid = $cr['fleet_id'];
+
+        // Erkundung des Nachbarsystems im selben Sektor: Vorschau, Start, Übersicht
+        $c = \Aeternis\Universe\Coordinate::parse($home);
+        $target = sprintf('G-%03d/SEC-%04d/SYS-%04d', $c->galaxy, $c->sector, ($c->system + 1) % 2);
+        $this->app->ledger->credit($wid, 'colony', $cid, ['deuterium' => 1_000_000], 'test', null, null, $this->clock->realNowMs());
+        [$s, $pl] = $this->call('POST', "/api/v1/fleets/$fid/mission-plan", ['mission' => 'explore', 'target' => $target]);
+        if ($s === 422 && in_array($pl['error']['code'], ['UNKNOWN_TARGET', 'INVALID_TARGET'], true)) {
+            $target = sprintf('G-%03d/SEC-%04d/SYS-%04d', $c->galaxy, $c->sector, $c->system);
+            [$s, $pl] = $this->call('POST', "/api/v1/fleets/$fid/mission-plan", ['mission' => 'explore', 'target' => $target]);
+        }
+        self::assertSame(200, $s, json_encode($pl));
+        self::assertArrayNotHasKey('_fuel', $pl['plan'], 'interne Felder bleiben serverseitig');
+        self::assertTrue($pl['plan']['can_launch']);
+        [$s, $ld] = $this->call('POST', "/api/v1/fleets/$fid/missions", ['mission' => 'explore', 'target' => $target]);
+        self::assertSame(201, $s, json_encode($ld));
+        [, $ov] = $this->call('GET', "/api/v1/worlds/$wid/fleets");
+        self::assertSame('in_flight', $ov['fleets'][0]['status']);
+        self::assertSame('outbound', $ov['fleets'][0]['mission']['state']);
+
+        // Fremder Benutzer erreicht die Flotte nicht
+        $other = $this->app->users->register('flottenfremd', 'sehr-geheimes-passwort');
+        $this->session->set('user_id', (int) $other['id']);
+        [$s] = $this->call('POST', "/api/v1/fleets/$fid/recall");
+        self::assertSame(404, $s);
+        [$s] = $this->call('GET', "/api/v1/worlds/$wid/fleets");
+        self::assertSame(404, $s);
+        $this->session->set('user_id', $this->userId());
+
+        [$s, $rc] = $this->call('POST', "/api/v1/fleets/$fid/recall");
+        self::assertSame(200, $s, json_encode($rc));
+        [$s, $err] = $this->call('POST', "/api/v1/fleets/$fid/recall");
+        self::assertSame(409, $s);
+        self::assertSame('NOT_RECALLABLE', $err['error']['code']);
+    }
+
     public function testOtherUsersCannotAccessWorld(): void
     {
         $this->boot();

@@ -2,7 +2,7 @@
 
 Persistentes 4X-Weltraum-Strategiespiel für Desktop-Browser. Die Spielwelt läuft serverseitig weiter, auch wenn der Browser geschlossen ist.
 
-**Stand:** Version 0.4.5 – Phase 0 (technische Grundlage) und Phase 1 (spielbares Fundament) sind umgesetzt und getestet; dazu lebende Planeten (Besiedlung nach Entwicklungsstufe und Umwelt: Seestädte, Kuppeln, Solarparks; realistische Städte, Flug- und Nachtverkehr der Terraner; Satelliten nach Forschung; Tag und Nacht in Weltzeit). Phase 2 läuft: Forschung und Technologiebaum (0.3.0) sowie Orbitalwerft und erste Schiffe (0.4.0) sind fertig. Details: [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
+**Stand:** Version 0.5.0 – Phase 0 (technische Grundlage) und Phase 1 (spielbares Fundament) sind umgesetzt und getestet; dazu lebende Planeten (Besiedlung nach Entwicklungsstufe und Umwelt: Seestädte, Kuppeln, Solarparks; realistische Städte, Flug- und Nachtverkehr der Terraner; Satelliten nach Forschung; Tag und Nacht in Weltzeit). Phase 2 läuft: Forschung und Technologiebaum (0.3.0), Orbitalwerft und erste Schiffe (0.4.0) sowie Flotten mit Erkundung, Transport, Stationierung und Kolonisierung (0.5.0) sind fertig. Details: [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
 
 ## Was heute spielbar ist
 
@@ -80,6 +80,7 @@ JavaScript-Unit-Tests und Playwright-E2E laufen in Containern, siehe [docs/TESTI
 | Simulation, Wirtschaft, Balancing | [docs/SIMULATION.md](docs/SIMULATION.md), [docs/ECONOMY.md](docs/ECONOMY.md), [docs/BALANCING.md](docs/BALANCING.md) |
 | Universum, Grafik | [docs/UNIVERSE_GENERATION.md](docs/UNIVERSE_GENERATION.md), [docs/GRAPHICS.md](docs/GRAPHICS.md) |
 | Heimatplanetenschutz | [docs/HOMEWORLD_PROTECTION.md](docs/HOMEWORLD_PROTECTION.md) |
+| Forschung, Schiffe, Flotten | [docs/RESEARCH.md](docs/RESEARCH.md), [docs/SHIPS.md](docs/SHIPS.md), [docs/FLEETS.md](docs/FLEETS.md) |
 | Spieldesign, Spezies, Roadmap | [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md), [docs/SPECIES.md](docs/SPECIES.md), [docs/ROADMAP.md](docs/ROADMAP.md) |
 | Spätere Systeme | [Bevölkerung](docs/POPULATION.md), [Stationen](docs/STATION_SYSTEM.md), [Stationseditor](docs/STATION_EDITOR.md), [Kampf](docs/COMBAT.md), [KI](docs/AI_DESIGN.md), [Megastrukturen](docs/MEGASTRUCTURES.md) |
 | Tests | [docs/TESTING.md](docs/TESTING.md) |

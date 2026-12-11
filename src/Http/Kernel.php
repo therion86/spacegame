@@ -173,6 +173,29 @@ final class Kernel
     }
 
     /**
+     * Flotte des angemeldeten Spielers; holt vorher fällige Ereignisse der Welt nach.
+     * @return array{0: array<string, mixed>, 1: array<string, mixed>} Flotte und Welt
+     */
+    private function ownFleet(int $fleetId): array
+    {
+        $row = $this->app->db->fetchOne('SELECT world_id, empire_id FROM fleets WHERE id = ?', [$fleetId]);
+        if ($row === null) {
+            throw new GameException('NOT_FOUND', 'Flotte nicht gefunden.', 404);
+        }
+        $world = $this->app->worlds->requireWorld((int) $row['world_id'], $this->userId());
+        $empire = $this->app->worlds->playerEmpire((int) $world['id'], $this->userId());
+        if ((int) $empire['id'] !== (int) $row['empire_id']) {
+            throw new GameException('NOT_FOUND', 'Flotte nicht gefunden.', 404);
+        }
+        $this->catchUp((int) $world['id']);
+        $fleet = $this->app->db->fetchOne('SELECT * FROM fleets WHERE id = ?', [$fleetId]);
+        if ($fleet === null) {
+            throw new GameException('NOT_FOUND', 'Flotte nicht gefunden.', 404); // z. B. nach Kolonisierung aufgebraucht
+        }
+        return [$fleet, $world];
+    }
+
+    /**
      * @param array<string, mixed> $world
      * @return array<string, mixed>
      */
@@ -399,6 +422,71 @@ final class Kernel
             $this->catchUp((int) $row['world_id']);
             $world = $this->app->worlds->requireWorld((int) $row['world_id'], $this->userId());
             return Response::json($this->app->shipyard->cancel((int) $row['id'], $req->intParam('id'), $this->app->clock->worldNowMs($world)));
+        });
+
+        // ---------------- Flotten und Missionen (imperiumsweit)
+        $r->add('GET', "$api/worlds/{id}/fleets", function (Request $req) {
+            [$world, $empire] = $this->worldAndEmpire($req);
+            $sim = $this->catchUp((int) $world['id']);
+            return Response::json($this->app->fleets->overview((int) $empire['id']) + [
+                'time' => $this->timeInfo($world),
+                'simulation' => $sim,
+            ]);
+        });
+        $r->add('POST', "$api/fleets", fn (Request $req) => $this->idempotent($req, 'fleets.create', function () use ($req) {
+            $in = $req->json();
+            $row = $this->ownColony((int) ($in['colony_id'] ?? 0));
+            $this->catchUp((int) $row['world_id']);
+            $world = $this->app->worlds->requireWorld((int) $row['world_id'], $this->userId());
+            $id = $this->app->fleets->create((int) $row['id'], (string) ($in['name'] ?? ''), (array) ($in['ships'] ?? []), $this->app->clock->worldNowMs($world));
+            return Response::json(['fleet_id' => $id], 201);
+        }));
+        $r->add('POST', "$api/fleets/{id}/rename", function (Request $req) {
+            [$fleet] = $this->ownFleet($req->intParam('id'));
+            $this->app->fleets->rename((int) $fleet['id'], (string) ($req->json()['name'] ?? ''));
+            return Response::json(['ok' => true]);
+        });
+        $r->add('POST', "$api/fleets/{id}/split", function (Request $req) {
+            [$fleet, $world] = $this->ownFleet($req->intParam('id'));
+            $in = $req->json();
+            $id = $this->app->fleets->split((int) $fleet['id'], (array) ($in['ships'] ?? []), (string) ($in['name'] ?? ''), $this->app->clock->worldNowMs($world));
+            return Response::json(['fleet_id' => $id], 201);
+        });
+        $r->add('POST', "$api/fleets/{id}/merge", function (Request $req) {
+            [$fleet, $world] = $this->ownFleet($req->intParam('id'));
+            [$other] = $this->ownFleet((int) ($req->json()['fleet_id'] ?? 0));
+            $this->app->fleets->merge((int) $fleet['id'], (int) $other['id'], $this->app->clock->worldNowMs($world));
+            return Response::json(['ok' => true]);
+        });
+        $r->add('DELETE', "$api/fleets/{id}", function (Request $req) {
+            [$fleet, $world] = $this->ownFleet($req->intParam('id'));
+            $this->app->fleets->dissolve((int) $fleet['id'], $this->app->clock->worldNowMs($world));
+            return Response::json(['ok' => true]);
+        });
+        $missionInput = static function (Request $req): array {
+            $in = $req->json();
+            return [
+                (string) ($in['mission'] ?? ''),
+                (string) ($in['target'] ?? ''),
+                is_array($in['cargo'] ?? null) ? $in['cargo'] : [],
+                isset($in['colony_name']) && is_string($in['colony_name']) ? $in['colony_name'] : null,
+            ];
+        };
+        $r->add('POST', "$api/fleets/{id}/mission-plan", function (Request $req) use ($missionInput) {
+            [$fleet, $world] = $this->ownFleet($req->intParam('id'));
+            [$mission, $target, $cargo, $name] = $missionInput($req);
+            $plan = $this->app->fleets->plan((int) $fleet['id'], $mission, $target, $cargo, $this->app->clock->worldNowMs($world), $name);
+            return Response::json(['plan' => array_filter($plan, static fn ($k) => !str_starts_with((string) $k, '_'), ARRAY_FILTER_USE_KEY), 'time' => $this->timeInfo($world)]);
+        });
+        $r->add('POST', "$api/fleets/{id}/missions", fn (Request $req) => $this->idempotent($req, 'fleets.mission', function () use ($req, $missionInput) {
+            [$fleet, $world] = $this->ownFleet($req->intParam('id'));
+            [$mission, $target, $cargo, $name] = $missionInput($req);
+            $res = $this->app->fleets->launch((int) $fleet['id'], $mission, $target, $cargo, $this->app->clock->worldNowMs($world), $name);
+            return Response::json(['mission' => $res, 'time' => $this->timeInfo($world)], 201);
+        }));
+        $r->add('POST', "$api/fleets/{id}/recall", function (Request $req) {
+            [$fleet, $world] = $this->ownFleet($req->intParam('id'));
+            return Response::json($this->app->fleets->recall((int) $fleet['id'], $this->app->clock->worldNowMs($world)));
         });
 
         // ---------------- Kolonie aufgeben (prüft Heimatplanetenschutz)

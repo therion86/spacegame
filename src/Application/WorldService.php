@@ -315,7 +315,7 @@ final class WorldService
         $this->db->execute('UPDATE worlds SET time_offset_ms = time_offset_ms + ? WHERE id = ?', [$ms, $worldId]);
     }
 
-    private static function text(mixed $v, string $field, int $min, int $max): string
+    public static function text(mixed $v, string $field, int $min, int $max): string
     {
         $s = trim(preg_replace('/\s+/u', ' ', is_string($v) ? $v : '') ?? '');
         $len = mb_strlen($s);

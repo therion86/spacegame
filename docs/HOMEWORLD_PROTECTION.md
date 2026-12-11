@@ -51,6 +51,7 @@ Der HTTP-Kernel bildet Trigger-Fehler (`HOMEWORLD_PROTECTED: …`) auf `403 HOME
 - Zweite Gründung, ungeeigneter Planet (Gasriese) abgewiesen.
 - Nur vollständiges Löschen der Welt entfernt den Heimatplaneten; ohne Marker scheitert es.
 - Manipulierter Import ohne Heimatplanet abgewiesen, ohne Rückstände.
+- Flotten (0.5.0): Kolonisieren eines fremden oder des eigenen Heimatplaneten → `ALREADY_COLONIZED`; Transport und Stationierung bei fremden Heimatplaneten → `INVALID_TARGET`; `ColonyOwnershipService::establish` auf besetztem Körper → `ALREADY_COLONIZED`; zweite Kolonie per SQL auf demselben Körper scheitert an `UNIQUE colonies.body_id`. Neue Kolonien entstehen ausschließlich über `establish` und nie als Heimatplanet.
 
 `tests/Unit/HomeworldGuardTest.php`: Reserve, Plünderungsanteil, Schutzzeit, Mindestinfrastruktur, Störungsdauer.
 

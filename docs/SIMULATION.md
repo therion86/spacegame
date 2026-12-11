@@ -42,6 +42,8 @@ Registrierte Typen:
 - `building.complete` → `BuildQueueService::handle`: abrechnen bis `run_at` mit alten Stufen, dann Stufe erhöhen, Entwicklungsstufe, Meldung.
 - `research.complete` → `ResearchService::handle`: **alle** Kolonien des Imperiums bis `run_at` mit den alten Boni abrechnen, dann Technologiestufe setzen, Meldung (0.3.0).
 - `ship.complete` → `ShipyardService::handle`: alle bis `run_at` fälligen Schiffe eines Werftauftrags in den Hangar, nächstes Schiff planen; nach dem letzten Meldung (0.4.0, siehe `SHIPS.md`).
+- `fleet.arrive` → `FleetService::handle`: Missionswirkung am Ziel (Erkundung, Entladen, Stationierung, Gründung über `ColonyOwnershipService::establish`), betroffene Kolonien vorher bis `run_at` abrechnen; bei Hin- und Rückflug wird `fleet.return` geplant (0.5.0, siehe `FLEETS.md`).
+- `fleet.return` → `FleetService::handle`: Flotte dockt an der Startkolonie an, Fracht wird entladen, die Mission endet als `completed` bzw. `failed` (0.5.0).
 
 ## Worker (`bin/worker.php`)
 

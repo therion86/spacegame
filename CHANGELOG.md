@@ -2,6 +2,25 @@
 
 Alle nennenswerten Änderungen. Format angelehnt an „Keep a Changelog“, Versionierung nach SemVer.
 
+## [0.5.0] – 2026-12-11
+
+### Hinzugefügt
+- **Flotten:** Schiffe aus dem Hangar einer Kolonie zu Flotten zusammenstellen, umbenennen, teilen, vereinen und auflösen. Tempo, Reichweite, Frachtraum und Treibstoffverbrauch ergeben sich aus den Schiffen.
+- **Flottenmissionen** mit Vorschau (Start, Ziel, Entfernung, Flugzeit, Ankunft, Rückkehr, Treibstoff, Zusammensetzung, Fracht, Risiken):
+  - **Erkundung** erfasst das Zielsystem vollständig und Nachbarsysteme in Sensorreichweite;
+  - **Transport** liefert Fracht an eine eigene Kolonie und kehrt zurück;
+  - **Stationierung** verlegt die Flotte samt Fracht zu einer eigenen Kolonie;
+  - **Kolonisierung** gründet mit einem Kolonieschiff eine neue Kolonie (Bewohnbarkeit ab 30 %, Kolonieverwaltung Stufe 1, mitgebrachte Fracht als Grundstock).
+- Rückruf auf dem Hinflug; Ankunft und Rückkehr als idempotente Ereignisse, auch offline.
+- Treibstoff (Deuterium) wird beim Start aus der Kolonie oder der Fracht bezahlt.
+- Flottenansicht mit Flottenliste, Flugfortschritt, Missionsdialog und Missionsprotokoll. In der Systemansicht gibt es die Knöpfe „Kolonisieren“ und „Transport hierher“, in der Sektorkarte „Erkunden“.
+- API: `GET /worlds/{id}/fleets`, `POST /fleets`, `/fleets/{id}/rename|split|merge|mission-plan|missions|recall`, `DELETE /fleets/{id}`.
+- Migrationen 0004 (Flotten, Flotteneinheiten, Missionen) und 0005 (Missionsprotokoll bleibt nach dem Auflösen einer Flotte erhalten).
+- Export/Import enthält Flotten, Fracht und laufende Missionen.
+
+### Sicherheit
+- Kolonisierung und Transport sind neue Pfade, die Kolonien berühren. Neue Tests im Heimatplanetenschutz: kein Kolonisieren, Beliefern oder Stationieren bei fremden Heimatplaneten; `establish` lehnt besetzte Körper ab.
+
 ## [0.4.5] – 2026-12-11
 
 ### Hinzugefügt

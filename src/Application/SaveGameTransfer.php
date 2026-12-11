@@ -6,6 +6,7 @@ namespace Aeternis\Application;
 
 use Aeternis\Buildings\BuildQueueService;
 use Aeternis\Domain\GameException;
+use Aeternis\Fleets\FleetService;
 use Aeternis\Research\ResearchService;
 use Aeternis\Ships\ShipyardService;
 use Aeternis\GameEngine\Content;
@@ -85,6 +86,37 @@ final class SaveGameTransfer
                     'ship_id' => $o['ship_id'], 'quantity' => (int) $o['quantity'], 'delivered' => (int) $o['delivered'],
                     'unit_ms' => (int) $o['unit_ms'], 'start_at' => (int) $o['start_at'], 'unit_cost' => json_decode((string) $o['unit_cost_json'], true),
                 ], $this->db->fetchAll("SELECT * FROM ship_build_orders WHERE colony_id = ? AND status = 'pending' ORDER BY start_at, id", [(int) $c['id']])),
+            ];
+        }
+        $out['fleets'] = $this->fleets($worldId);
+        return $out;
+    }
+
+    /**
+     * Flotten mit Schiffen, Fracht und aktiver Mission (Kolonien über Koordinaten).
+     * @return list<array<string, mixed>>
+     */
+    private function fleets(int $worldId): array
+    {
+        $out = [];
+        foreach ($this->db->fetchAll('SELECT * FROM fleets WHERE world_id = ? ORDER BY id', [$worldId]) as $f) {
+            $m = $this->db->fetchOne("SELECT * FROM fleet_missions WHERE fleet_id = ? AND state IN ('outbound','returning')", [(int) $f['id']]);
+            $out[] = [
+                'empire_ref' => (int) $f['empire_id'],
+                'name' => $f['name'],
+                'status' => $f['status'],
+                'location' => $f['location_coord'],
+                'created_at' => (int) $f['created_at'],
+                'units' => array_map('intval', array_column($this->db->fetchAll('SELECT ship_id, count FROM fleet_units WHERE fleet_id = ?', [(int) $f['id']]), 'count', 'ship_id')),
+                'cargo' => $this->balances('fleet', (int) $f['id']),
+                'mission' => $m === null ? null : [
+                    'mission' => $m['mission'], 'state' => $m['state'], 'origin' => $m['origin_coord'], 'target' => $m['target_coord'],
+                    'distance_ly' => (float) $m['distance_ly'], 'depart_at' => (int) $m['depart_at'], 'arrive_at' => (int) $m['arrive_at'],
+                    'return_at' => $m['return_at'] === null ? null : (int) $m['return_at'],
+                    'fuel' => json_decode((string) $m['fuel_json'], true), 'cargo' => json_decode((string) $m['cargo_json'], true),
+                    'params' => json_decode((string) $m['params_json'], true),
+                    'result' => $m['result_json'] === null ? null : json_decode((string) $m['result_json'], true),
+                ],
             ];
         }
         return $out;
@@ -232,6 +264,58 @@ final class SaveGameTransfer
                     ]);
                     $ev = $this->events->schedule($worldId, ResearchService::EVENT, 'research_order', $orderId, (int) $o['finish_at'] + $shift, ['empire_id' => $empireId], 100, 1, $nowReal);
                     $this->db->execute('UPDATE research_orders SET event_id = ? WHERE id = ?', [$ev, $orderId]);
+                }
+            }
+            foreach ((array) ($data['fleets'] ?? []) as $f) {
+                $empireId = $empireMap[(int) $f['empire_ref']];
+                $location = $f['location'] !== null ? (string) Coordinate::parse((string) $f['location']) : null;
+                $colonyAt = $location !== null ? ($colonyByCoord[$location] ?? null) : null;
+                if ($colonyAt !== null && (int) $this->db->fetchValue('SELECT empire_id FROM colonies WHERE id = ?', [(int) $colonyAt]) !== $empireId) {
+                    $colonyAt = null;
+                }
+                $mission = $f['mission'] ?? null;
+                $fleetId = $this->db->insert('fleets', [
+                    'world_id' => $worldId, 'empire_id' => $empireId, 'name' => mb_substr((string) $f['name'], 0, 40),
+                    'status' => $mission !== null ? 'in_flight' : 'docked',
+                    'location_coord' => $mission !== null ? null : $location,
+                    'colony_id' => $mission !== null ? null : $colonyAt,
+                    'created_at' => (int) $f['created_at'] + $shift,
+                ]);
+                foreach ((array) $f['units'] as $ship => $count) {
+                    $this->db->insert('fleet_units', ['fleet_id' => $fleetId, 'ship_id' => (string) $ship, 'count' => (int) $count]);
+                }
+                foreach ((array) ($f['cargo'] ?? []) as $res => $amount) {
+                    if ((int) $amount > 0) {
+                        $this->db->insert('resource_balances', ['world_id' => $worldId, 'holder_type' => 'fleet', 'holder_id' => $fleetId, 'resource_id' => (string) $res, 'amount' => (int) $amount]);
+                    }
+                }
+                if ($mission !== null) {
+                    $origin = (string) Coordinate::parse((string) $mission['origin']);
+                    $returnAt = $mission['return_at'] !== null ? (int) $mission['return_at'] + $shift : null;
+                    $missionId = $this->db->insert('fleet_missions', [
+                        'world_id' => $worldId, 'empire_id' => $empireId, 'fleet_id' => $fleetId, 'mission' => (string) $mission['mission'],
+                        'state' => (string) $mission['state'], 'origin_coord' => $origin, 'origin_colony_id' => $colonyByCoord[$origin] ?? null,
+                        'target_coord' => (string) Coordinate::parse((string) $mission['target']), 'distance_ly' => (float) $mission['distance_ly'],
+                        'depart_at' => (int) $mission['depart_at'] + $shift, 'arrive_at' => (int) $mission['arrive_at'] + $shift, 'return_at' => $returnAt,
+                        'fuel_json' => json_encode((object) ($mission['fuel'] ?? []), JSON_THROW_ON_ERROR),
+                        'cargo_json' => json_encode((object) ($mission['cargo'] ?? []), JSON_THROW_ON_ERROR),
+                        'params_json' => json_encode((object) ($mission['params'] ?? []), JSON_THROW_ON_ERROR),
+                        'result_json' => isset($mission['result']) ? json_encode($mission['result'], JSON_THROW_ON_ERROR) : null,
+                        'created_at' => $nowReal,
+                    ]);
+                    $outbound = $mission['state'] === 'outbound';
+                    $ev = $this->events->schedule(
+                        $worldId,
+                        $outbound ? FleetService::EVENT_ARRIVE : FleetService::EVENT_RETURN,
+                        'fleet_mission',
+                        $missionId,
+                        $outbound ? (int) $mission['arrive_at'] + $shift : (int) $returnAt,
+                        ['fleet_id' => $fleetId],
+                        100,
+                        1,
+                        $nowReal,
+                    );
+                    $this->db->execute('UPDATE fleet_missions SET event_id = ? WHERE id = ?', [$ev, $missionId]);
                 }
             }
             foreach ($data['empires'] as $e) {
@@ -413,6 +497,69 @@ final class SaveGameTransfer
         }
         if ($w['status'] === 'active' && $homeworldColonies === []) {
             $fail('aktive Welt ohne Heimatplanet');
+        }
+        // Flotten (optional, ab 0.5.0): Schiffe, Fracht und höchstens eine aktive Mission
+        $fleets = $d['fleets'] ?? [];
+        if (!is_array($fleets) || count($fleets) > self::MAX_ITEMS) {
+            $fail('Flotten');
+        }
+        $coordOk = static function (mixed $v) use ($fail): string {
+            try {
+                return (string) Coordinate::parse((string) $v);
+            } catch (\Throwable) {
+                $fail('Flottenkoordinate');
+            }
+        };
+        foreach ($fleets as $f) {
+            if (!is_array($f) || !isset($refs[$f['empire_ref'] ?? null]) || !is_int($f['created_at'] ?? null)) {
+                $fail('Flotte ohne Imperium');
+            }
+            $name = (string) ($f['name'] ?? '');
+            if (mb_strlen($name) < 2 || mb_strlen($name) > 40 || preg_match('/[<>\x00-\x1F]/u', $name)) {
+                $fail('Flottenname');
+            }
+            $units = $f['units'] ?? null;
+            if (!is_array($units) || $units === []) {
+                $fail('Flotte ohne Schiffe');
+            }
+            foreach ($units as $ship => $count) {
+                if (!$this->content->hasShip((string) $ship) || !is_int($count) || $count < 1 || $count > 1_000_000) {
+                    $fail('Flottenschiffe');
+                }
+            }
+            foreach ((array) ($f['cargo'] ?? []) as $res => $amt) {
+                if (!$this->content->hasResource((string) $res) || !is_int($amt) || $amt < 0 || $amt > PHP_INT_MAX / 4) {
+                    $fail('Flottenfracht');
+                }
+            }
+            $m = $f['mission'] ?? null;
+            if ($m === null) {
+                $coordOk($f['location'] ?? '');
+                continue;
+            }
+            if (!is_array($m) || !in_array($m['mission'] ?? null, FleetService::MISSIONS, true) || !in_array($m['state'] ?? null, ['outbound', 'returning'], true)) {
+                $fail('Flottenmission');
+            }
+            $coordOk($m['origin'] ?? '');
+            $coordOk($m['target'] ?? '');
+            if (!is_int($m['depart_at'] ?? null) || !is_int($m['arrive_at'] ?? null) || $m['arrive_at'] < $m['depart_at']
+                || !is_numeric($m['distance_ly'] ?? null) || (float) $m['distance_ly'] < 0
+                || ($m['state'] === 'returning' && (!is_int($m['return_at'] ?? null) || $m['return_at'] < $m['depart_at']))) {
+                $fail('Flottenmission');
+            }
+            foreach (['fuel', 'cargo'] as $k) {
+                foreach ((array) ($m[$k] ?? []) as $res => $amt) {
+                    if (!$this->content->hasResource((string) $res) || !is_int($amt) || $amt < 0) {
+                        $fail('Flottenmission');
+                    }
+                }
+            }
+            if (isset($m['params']['colony_name'])) {
+                $cn = (string) $m['params']['colony_name'];
+                if (mb_strlen($cn) < 2 || mb_strlen($cn) > 40 || preg_match('/[<>\x00-\x1F]/u', $cn)) {
+                    $fail('Koloniename');
+                }
+            }
         }
     }
 }

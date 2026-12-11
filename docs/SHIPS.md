@@ -1,6 +1,6 @@
 # Orbitalwerft und Schiffe
 
-**Status:** umgesetzt in 0.4.0 (Phase 2, Schritt 2: Schiffswerft und erste Schiffe). Spezifikation: `writing-block.md` Abschnitt 16. Flottenmissionen, Treibstoff und Unterhalt folgen im nächsten Schritt (Abschnitt 17).
+**Status:** umgesetzt in 0.4.0 (Phase 2, Schritt 2: Schiffswerft und erste Schiffe). Spezifikation: `writing-block.md` Abschnitt 16. Seit 0.5.0 bilden Schiffe Flotten und fliegen Missionen (Abschnitt 17, siehe `FLEETS.md`).
 
 ## Weg zum ersten Schiff
 
@@ -25,7 +25,7 @@ Jeder Typ hat die in der Spezifikation geforderten Felder: Klasse, Rolle, Name, 
 - **Geschwindigkeit** in Lichtjahren je Stunde bei Weltgeschwindigkeit 1. Ein Sektor misst 40 Lichtjahre (`UniverseGenerator::LY_PER_SECTOR`).
 - **Darstellung:** eigene SVG-Silhouetten (`public/js/ui/shipArt.js`), Akzente in der Imperiumsfarbe. Die Farbe wird vor der Ausgabe geprüft.
 - **Spezies:** Typen sind vorerst speziesneutral. Der Speziesmodifikator `ship_cost` wirkt auf die Kosten (Elyndra +30 %).
-- **Noch nicht abgerechnet:** Unterhalt, Treibstoffverbrauch und Besatzung. Sie werden mit Flotten bzw. der Bevölkerung (Phase 4) wirksam; bis dahin zeigt die Oberfläche keinen Unterhalt an (D-020).
+- **Treibstoff** (`fuel` je Lichtjahr) wird seit 0.5.0 bei jedem Missionsstart in Deuterium abgerechnet (D-022). **Noch nicht abgerechnet:** Unterhalt und Besatzung; sie werden mit der Bevölkerung (Phase 4) wirksam, bis dahin zeigt die Oberfläche keinen Unterhalt an (D-020).
 
 ## Regeln (`Ships\ShipyardService`)
 
@@ -49,7 +49,7 @@ Damit Folgeereignisse beim Offline-Aufholen in derselben Runde und in strenger Z
 
 ### Hangar und Besitz
 
-Gebaute Schiffe liegen im Hangar der Kolonie (`ship_inventories`), bis Flotten sie aufnehmen. Wird eine Kolonie aufgegeben oder zerstört, gehen Hangar und offene Werftaufträge mit ihr verloren (Fremdschlüssel mit `ON DELETE CASCADE`). Ein späterer Besitzwechsel über `ColonyOwnershipService::transfer` übergibt Hangar und Aufträge mit der Kolonie (D-018). Heimatplaneten bleiben davon unberührt geschützt.
+Gebaute Schiffe liegen im Hangar der Kolonie (`ship_inventories`), bis eine Flotte sie aufnimmt (`fleet_units`); Auflösen legt sie zurück. Jedes Schiff existiert genau an einem der beiden Orte. Wird eine Kolonie aufgegeben oder zerstört, gehen Hangar und offene Werftaufträge mit ihr verloren (Fremdschlüssel mit `ON DELETE CASCADE`). Ein späterer Besitzwechsel über `ColonyOwnershipService::transfer` übergibt Hangar und Aufträge mit der Kolonie (D-018). Heimatplaneten bleiben davon unberührt geschützt.
 
 ## API
 

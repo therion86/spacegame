@@ -1,6 +1,6 @@
 // Spieloberfläche: Kommandozentrale eines interstellaren Imperiums.
 import { api, serverNow, ApiError } from '../core/api.js';
-import { h, append, clear, toast, confirmDialog, whenIdle } from '../core/dom.js';
+import { h, append, clear, toast, confirmDialog, modal, whenIdle } from '../core/dom.js';
 import { t } from '../core/i18n.js';
 import { num, rate, duration, clockTime, dateTime, dec, kelvinToC, pct } from '../core/format.js';
 import { graphics, saveGraphics } from '../core/settings.js';
@@ -12,12 +12,13 @@ import { GalaxyMap, SectorMap } from '../render/maps.js';
 import { SystemView } from '../ui/systemView.js';
 import { researchView } from './research.js';
 import { shipyardView } from './shipyard.js';
+import { fleetsView, proposeFleetTarget } from './fleets.js';
 import { planetFacts, depositsBlock, habitabilityBlock } from '../ui/planetInfo.js';
 
 // Navigation gemäß Spezifikation. phase = geplante Entwicklungsphase (noch nicht implementiert).
 const NAV = [
   ['command', [['overview'], ['planets'], ['resources'], ['buildings'], ['population', 4]]],
-  ['military', [['research'], ['shipyard'], ['shipEditor', 5], ['fleets', 2], ['stations', 3], ['stationEditor', 3], ['defense', 5]]],
+  ['military', [['research'], ['shipyard'], ['shipEditor', 5], ['fleets'], ['stations', 3], ['stationEditor', 3], ['defense', 5]]],
   ['space', [['system'], ['galaxy'], ['universe']]],
   ['economy', [['trade', 4], ['tradeRoutes', 4]]],
   ['politics', [['diplomacy', 4], ['espionage', 5], ['expeditions', 6], ['megastructures', 7]]],
@@ -334,7 +335,7 @@ export class GameScreen {
         whenIdle(() => { img.src = planetThumbnail(this.colony.planet, { size: 128, development: devValue(this.colony), style: styleOf(this.world.empire.species_id), satellites: this.colony.orbital?.satellites ?? 0 }); });
       }
     }
-    this.strip.append(h('div', { class: 'faint', style: { fontSize: '0.8rem', padding: '0 10px' } }, 'Kolonisierung weiterer Planeten: Phase 2'));
+    this.strip.append(h('button', { class: 'btn small ghost', style: { margin: '0 10px' }, onclick: () => navigate(`#/w/${this.worldId}/fleets`) }, 'Neue Kolonien: Kolonieschiff unter „Flotten“ entsenden'));
   }
 
   // ------------------------------------------------------------------ Aktionen
@@ -381,7 +382,7 @@ export class GameScreen {
     this._renderNav();
     const fn = {
       overview: () => this.vOverview(), planets: () => this.vPlanets(), resources: () => this.vResources(),
-      buildings: () => this.vBuildings(), research: () => researchView(this), shipyard: () => shipyardView(this), system: () => this.vSystem(), galaxy: () => this.vGalaxy(),
+      buildings: () => this.vBuildings(), research: () => researchView(this), shipyard: () => shipyardView(this), fleets: () => fleetsView(this), system: () => this.vSystem(), galaxy: () => this.vGalaxy(),
       universe: () => this.vUniverse(), messages: () => this.vMessages(), settings: () => this.vSettings(),
     }[view];
     if (fn) fn(); else this.main.append(h('div', { class: 'planned-view' }, h('div', { class: 'h2' }, t('nav.' + view)), h('div', {}, 'Diese Ansicht ist für eine spätere Entwicklungsphase geplant.')));
@@ -570,7 +571,9 @@ export class GameScreen {
           b.owner ? h('div', { class: 'tag gold' }, `${b.owner.empire_name}${b.owner.is_homeworld ? ' · Heimatplanet' : ''}`) : null,
           b.colonizable ? habitabilityBlock(b.habitability) : null,
           planetFacts(b), h('div', { class: 'label' }, 'Vorkommen'), depositsBlock(b.deposits, state.meta.resources),
-          b.owner?.colony_id ? h('button', { class: 'btn', onclick: () => navigate(`#/w/${this.worldId}/overview/${b.owner.colony_id}`) }, 'Zur Kolonie') : null));
+          b.owner?.colony_id ? h('button', { class: 'btn', onclick: () => navigate(`#/w/${this.worldId}/overview/${b.owner.colony_id}`) }, 'Zur Kolonie') : null,
+          b.owner?.colony_id && b.owner.empire_id === this.world.empire.id && b.coord !== this.colony.coord ? h('button', { class: 'btn', onclick: () => proposeFleetTarget(this.worldId, b.coord, 'transport') }, 'Transport hierher') : null,
+          !b.owner && b.colonizable && b.type !== 'asteroid_belt' ? h('button', { class: 'btn', onclick: () => proposeFleetTarget(this.worldId, b.coord, 'colonize') }, 'Kolonisieren') : null));
         if (b.type !== 'asteroid_belt') {
           preview = new PlanetView(pv, { fill: 0.86 });
           preview.setPlanet(b, { development: b.owner?.development_stage || 0, style: styleOf(b.owner?.species_id), ...orbitOpts(b.owner?.orbital), clock: serverNow, speed: this.world.speed });
@@ -600,7 +603,7 @@ export class GameScreen {
         map.dispose();
         hud.replaceChildren(h('div', { class: 'h2' }, s.coord), h('div', { class: 'dim' }, `${s.systems.length} Systeme · ${s.systems.filter((x) => x.known).length} bekannt`));
         ctrl.replaceChildren(h('button', { class: 'btn small', onclick: () => this.show('galaxy') }, h('span', { class: 'icon', html: icon('back') }), 'Galaxie'));
-        map = new SectorMap(host, { onSelect: () => toast('Systemdetails', 'Fremde Systeme werden mit Scouts erkundet (Phase 2).') });
+        map = new SectorMap(host, { onSelect: (sys) => this._sectorSystem(sys) });
         map.set(s);
         this.disposables.push(map);
       },
@@ -609,6 +612,19 @@ export class GameScreen {
     const homeSec = Number(this.colony.coord.split('/')[1].slice(4));
     map.focus(homeSec, 3);
     this.disposables.push({ dispose: () => map.dispose() });
+  }
+
+  /** Auswahl eines Systems in der Sektorkarte: Kennwerte und Erkundung per Flotte. */
+  async _sectorSystem(sys) {
+    const go = await modal(sys.known ? sys.name : 'Unbekanntes System',
+      h('div', { class: 'stack' },
+        h('div', { class: 'mono faint' }, sys.coord),
+        h('div', {}, `${t('starClasses.' + sys.star.class)}${sys.binary ? ' · Doppelstern' : ''}${sys.nebula ? ' · Nebel' : ''}`),
+        sys.known
+          ? h('div', { class: 'dim' }, `${sys.planet_count} Himmelskörper · ${sys.colonized ? `${sys.colonized} besiedelt` : 'unbesiedelt'}`)
+          : h('div', { class: 'dim' }, 'Noch nicht erkundet. Eine Flotte mit Sonde oder Scout erfasst das System vollständig und dazu benachbarte Systeme in Sensorreichweite.')),
+      [{ label: 'Schließen', value: false, class: 'ghost' }, { label: sys.known ? 'Flotte hinschicken' : 'Erkunden', value: true, class: 'primary' }]);
+    if (go) proposeFleetTarget(this.worldId, sys.coord, 'explore');
   }
 
   async vUniverse() {

@@ -132,6 +132,68 @@ final class HomeworldProtectionTest extends GameTestCase
         self::assertSame(0, (int) $this->app->db->fetchValue('SELECT COUNT(*) FROM world_purges'));
     }
 
+    /** Flottenmissionen (0.5.0): Kolonisierung und Transport können keinen Heimatplaneten berühren. */
+    public function testFleetsCannotColonizeOrSupplyForeignHomeworlds(): void
+    {
+        $f = $this->foundedWorld();
+        $wid = (int) $f['world']['id'];
+        $seed = (int) $f['world']['seed'];
+        // Rivalisierendes Imperium mit Heimatplanet in einem entdeckten System
+        $target = null;
+        foreach ($this->app->db->fetchAll("SELECT coord FROM discovered_objects WHERE empire_id = ? AND object_type = 'system'", [$f['empire_id']]) as $r) {
+            $s = \Aeternis\Universe\Coordinate::parse((string) $r['coord']);
+            foreach ($this->app->universe->system($seed, $s->galaxy, (int) $s->sector, (int) $s->system)['bodies'] as $b) {
+                if ($b['coord'] !== $f['coord'] && $b['colonizable'] && $b['type'] !== 'asteroid_belt') {
+                    $target = (string) $b['coord'];
+                    break 2;
+                }
+            }
+        }
+        self::assertNotNull($target);
+        $rivalId = $this->app->db->insert('empires', [
+            'world_id' => $wid, 'user_id' => null, 'name' => 'Rivale', 'species_id' => 'kharvok',
+            'color_primary' => '#aa3322', 'color_secondary' => '#221111', 'flag_json' => '{}', 'is_ai' => 1, 'created_at' => gmdate('c'),
+        ]);
+        $c = \Aeternis\Universe\Coordinate::parse($target);
+        $bodyId = $this->app->worlds->ensureBody($wid, $c, $this->app->universe->body($seed, $c));
+        $rivalColony = $this->app->db->insert('colonies', [
+            'world_id' => $wid, 'body_id' => $bodyId, 'empire_id' => $rivalId, 'name' => 'Rivalenheim',
+            'is_homeworld' => 1, 'founded_at' => self::T0, 'last_settled_at' => self::T0, 'development_stage' => 1,
+        ]);
+        $this->app->db->execute('UPDATE empires SET homeworld_body_id = ? WHERE id = ?', [$bodyId, $rivalId]);
+
+        $this->app->db->execute("INSERT INTO ship_inventories (colony_id, ship_id, count) VALUES (?, 'colony_ship', 1), (?, 'small_transport', 1)", [$f['colony_id'], $f['colony_id']]);
+        $settlers = $this->app->fleets->create($f['colony_id'], 'Siedler', ['colony_ship' => 1], self::T0);
+        $freighter = $this->app->fleets->create($f['colony_id'], 'Frachter', ['small_transport' => 1], self::T0);
+        foreach ([
+            'colonize rival homeworld' => [fn () => $this->app->fleets->plan($settlers, 'colonize', $target, [], self::T0), 'ALREADY_COLONIZED'],
+            'colonize own homeworld' => [fn () => $this->app->fleets->plan($settlers, 'colonize', $f['coord'], [], self::T0), 'ALREADY_COLONIZED'],
+            'transport to rival homeworld' => [fn () => $this->app->fleets->plan($freighter, 'transport', $target, ['metal' => 10], self::T0), 'INVALID_TARGET'],
+            'station at rival homeworld' => [fn () => $this->app->fleets->plan($freighter, 'station', $target, [], self::T0), 'INVALID_TARGET'],
+            'establish on rival homeworld' => [fn () => $this->app->ownership->establish($wid, $f['empire_id'], $bodyId, 'Raub', self::T0), 'ALREADY_COLONIZED'],
+        ] as $label => [$fn, $code]) {
+            try {
+                $fn();
+                self::fail("$label wurde akzeptiert");
+            } catch (GameException $e) {
+                self::assertSame($code, $e->errorCode, $label);
+            }
+        }
+        $row = $this->app->db->fetchOne('SELECT empire_id, is_homeworld FROM colonies WHERE id = ?', [$rivalColony]);
+        self::assertSame($rivalId, (int) $row['empire_id']);
+        self::assertSame(1, (int) $row['is_homeworld']);
+        // Zweite Linie: Die Datenbank verhindert eine zweite Kolonie auf demselben Körper (UNIQUE body_id)
+        try {
+            $this->app->db->insert('colonies', [
+                'world_id' => $wid, 'body_id' => $bodyId, 'empire_id' => $f['empire_id'], 'name' => 'Raub',
+                'is_homeworld' => 0, 'founded_at' => self::T0, 'last_settled_at' => self::T0, 'development_stage' => 1,
+            ]);
+            self::fail('zweite Kolonie auf einem Heimatplaneten wurde gespeichert');
+        } catch (\PDOException $e) {
+            self::assertStringContainsString('colonies.body_id', $e->getMessage());
+        }
+    }
+
     public function testImportCannotStripHomeworld(): void
     {
         $f = $this->foundedWorld();
