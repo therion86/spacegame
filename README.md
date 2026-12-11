@@ -2,7 +2,7 @@
 
 Persistentes 4X-Weltraum-Strategiespiel für Desktop-Browser. Die Spielwelt läuft serverseitig weiter, auch wenn der Browser geschlossen ist.
 
-**Stand:** Version 0.4.1 – Phase 0 (technische Grundlage) und Phase 1 (spielbares Fundament) sind umgesetzt und getestet; dazu lebende Planeten (Besiedlung nach Entwicklungsstufe und Umwelt: Seestädte, Kuppeln, Solarparks; realistische Städte der Terraner; Tag und Nacht in Weltzeit). Phase 2 läuft: Forschung und Technologiebaum (0.3.0) sowie Orbitalwerft und erste Schiffe (0.4.0) sind fertig. Details: [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
+**Stand:** Version 0.4.2 – Phase 0 (technische Grundlage) und Phase 1 (spielbares Fundament) sind umgesetzt und getestet; dazu lebende Planeten (Besiedlung nach Entwicklungsstufe und Umwelt: Seestädte, Kuppeln, Solarparks; realistische Städte der Terraner; Tag und Nacht in Weltzeit). Phase 2 läuft: Forschung und Technologiebaum (0.3.0) sowie Orbitalwerft und erste Schiffe (0.4.0) sind fertig. Details: [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
 
 ## Was heute spielbar ist
 

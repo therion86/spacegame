@@ -2,6 +2,12 @@
 
 Alle nennenswerten Änderungen. Format angelehnt an „Keep a Changelog“, Versionierung nach SemVer.
 
+## [0.4.2] – 2026-12-11
+
+### Geändert
+- Seestädte bestehen aus runden Schwimmplattformen mit hellem Rand und Dachgärten, die zur Stadtmitte hin größer werden und verschmelzen. Bisher waren es flächige Decks mit Wasserlöchern (wie Schweizer Käse).
+- Auf Wasserwelten entstehen in späten Stufen einzelne Arkologie-Inseln auf offener See statt großer zusammenhängender Deckflächen.
+
 ## [0.4.1] – 2026-12-11
 
 Realistischere Städte für die Terraner.

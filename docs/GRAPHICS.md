@@ -36,7 +36,7 @@ Damit Städte nie im Meer stehen, rechnet `settlements.js` das Landrauschen des 
 
 | Umwelt | Erkennung | Darstellung |
 |---|---|---|
-| Wasserreich | Landanteil < 35 % → `marine` steigt bis 1 (reine Wasserwelt) | Ein Teil der Städte (bei Wasserwelten alle) entsteht als **Seestadt** im Flachwasser: Metalldecks mit Kanälen, nachts beleuchtet. Ab Wert ≈ 3,8 auf allen Welten **Landgewinnung** im Flachwasser vor besiedelten Küsten; auf Wasserwelten in späten Stufen schwimmende Arkologien auch auf offener See. Die Hauptstadt liegt immer an Land, sofern es Land gibt. |
+| Wasserreich | Landanteil < 35 % → `marine` steigt bis 1 (reine Wasserwelt) | Ein Teil der Städte (bei Wasserwelten alle) entsteht als **Seestadt** im Flachwasser: runde Schwimmplattformen um zufällige Ankerpunkte (Zellmuster), zur Stadtmitte hin größer, bis sie verschmelzen; heller Rand, Dachgärten, offenes Wasser dazwischen, nachts beleuchtet. Ab Wert ≈ 3,8 auf allen Welten **Landgewinnung** im Flachwasser vor besiedelten Küsten; auf Wasserwelten in späten Stufen einzelne schwimmende Arkologie-Inseln auch auf offener See. Die Hauptstadt liegt immer an Land, sofern es Land gibt. |
 | Lebensfeindlich | Ödland, Zwerg, Giftwelt, Vulkanwelt, Atmosphäre < 0,1 oder Temperatur < 190 K / > 370 K | **Kuppelstädte**: einzelne Glaskuppeln mit hellem Rand statt offener Bebauung, keine Felder. |
 | Trocken | Wüste oder > 315 K bei über 70 % Land | **Solarparks** in Reihen statt Felder im Umland. |
 | Eiswelt | Typ Eis oder < 230 K | Eisflächen sind bebaubar, Städte entstehen auch in hohen Breiten. |

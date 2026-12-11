@@ -274,7 +274,11 @@ void main(){
       float shallow = smoothstep(0.14, 0.0, uSea - h);
       float reclaim = clamp((uDev - 0.4) / 0.4, 0.0, 1.0);
       seaUrban = max(seaUrban, shallow * reach * reclaim * mix(0.45, 0.85, uMarine));
-      seaUrban = max(seaUrban, uMarine * sprawl * smoothstep(0.3 - sprawl * 0.6, 0.45 - sprawl * 0.6, field + jit * 0.3) * 0.85);
+      if (uMarine * sprawl > 0.01) {
+        // einzelne Arkologie-Inseln auf offener See statt flächiger Decks
+        float arc = towns(p * 7.0 + uOffset * 0.5, uMarine * sprawl * 0.75, 0.34);
+        seaUrban = max(seaUrban, smoothstep(0.08, 0.45, arc) * 0.9);
+      }
       seaUrban *= openWater;
 
       // Tagseite: Felder bzw. Solarparks im Umland, Beton oder Kuppeln, Straßen
@@ -318,12 +322,21 @@ void main(){
         concrete *= 1.0 - streets * 0.45;
         albedo = mix(albedo, concrete, urban * 0.72);
       }
-      // Plattformen: metallische Decks mit Wasserkanälen dazwischen
-      float pads = smoothstep(-0.3, -0.05, snoise(p * 85.0 + uOffset * 2.0));
-      vec3 deck = mix(vec3(0.2, 0.25, 0.3), vec3(0.5, 0.55, 0.6), pads);
-      albedo = mix(albedo, deck, seaUrban * mix(0.35, 0.85, pads));
-      water *= 1.0 - seaUrban * pads * 0.9;
-      urban = max(urban, seaUrban * mix(0.5, 1.0, pads));
+      // Plattformen: runde Schwimmdecks um zufällige Ankerpunkte; zur Stadtmitte hin größer,
+      // bis sie zu zusammenhängenden Flächen verschmelzen. Hell gerandet, dazwischen offenes Wasser.
+      if (seaUrban > 0.01) {
+        float rad = mix(0.2, 0.72, seaUrban);
+        float cdS = cellDist(p * 60.0 + uOffset * 2.0);
+        float pad = smoothstep(rad, rad - 0.04, cdS);
+        float rimS = pad * smoothstep(rad - 0.08, rad - 0.02, cdS);
+        float roofs = snoise(p * 420.0 + uOffset) * 0.5 + 0.5;
+        vec3 deck = mix(vec3(0.38, 0.42, 0.46), vec3(0.55, 0.58, 0.6), roofs);
+        deck = mix(deck, vec3(0.3, 0.42, 0.3), smoothstep(0.65, 0.85, roofs) * 0.6);   // Dachgärten
+        deck = mix(deck, vec3(0.82, 0.85, 0.88), rimS);
+        albedo = mix(albedo, deck, pad * 0.92);
+        water *= 1.0 - pad;
+        urban = max(urban, pad * mix(0.55, 1.0, seaUrban));
+      }
       float lane = 1.0 - abs(snoise(p * 26.0 + uOffset * 2.3));
       roads = smoothstep(0.965, 0.992, lane) * reach * buildable * smoothstep(0.18, 0.35, uDev);
       albedo = mix(albedo, vec3(0.3, 0.3, 0.3), roads * 0.45 * (1.0 - uStyle));
