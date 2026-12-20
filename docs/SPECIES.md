@@ -15,6 +15,17 @@ Modifikatoren wirken über `Species\Modifiers` additiv und begrenzt. In Phase 1 
 
 `settlement_style` (optional) wählt die Darstellung der Städte auf Planeten: `realistic` (Terraner) oder Standard; siehe `GRAPHICS.md`.
 
+`architecture` (Pflicht) legt fest, wie das Volk seine Koloniegebäude baut: `form` (Bauform), `vehicle` (Fahrzeugtyp), Farben für Wand, Sockel, Dach, Akzent, Glas, Leuchten, Fensterlicht, Platz und Straße sowie `smoke` (Rauchfarbe, `null` = raucharm). `Species\Architecture` prüft die Angaben beim Laden.
+
+| Volk | Bauform | Fahrzeug |
+|---|---|---|
+| Terraner | `block`: helle Quader, Glasfassaden, blaue Bänder | `rover` |
+| Khar'Vok | `bastion`: gedrungene Festungen mit Strebepfeilern und Glutschlitzen | `crawler` |
+| Vaelorianer | `blade`: dunkle, geneigte Klingen mit grünen Lichtkanten | `glider` |
+| Nexus | `cube`: versetzte Würfel aus Schwarzmetall mit kalten Lichtfugen | `cube` |
+| Zorathi | `depot`: gestapelte Frachtmodule, Tonnendächer, Goldkuppeln | `hauler` |
+| Elyndra | `crystal`: silberne Kristallnadeln mit violettem Kern | `shard` |
+
 ## Bewohnbarkeit
 
 Siehe `UNIVERSE_GENERATION.md`. Synthetische Spezies (Nexus) sind gegenüber Strahlung weitgehend unempfindlich. Die Heimatweltwahl verlangt eine Bewohnbarkeit von mindestens 55 % für die gewählte Spezies.

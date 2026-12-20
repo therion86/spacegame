@@ -34,7 +34,7 @@ JSON über HTTP. Implementiert in `src/Http/Kernel.php`.
 |---|---|---|
 | GET | `/health` | Status, Version, Schemaversion, Serverzeit |
 | GET | `/session` | Benutzer, `csrf_token`, Serverzeit |
-| GET | `/meta` | Spezies, Ressourcen, Gebäude-Metadaten, Geschwindigkeiten, Schwierigkeiten, Gründungsgrenzwerte, Namen der Entwicklungsstufen (`development_stages`) |
+| GET | `/meta` | Spezies (mit `architecture`), Ressourcen, Gebäude-Metadaten (mit `max_level`), Geschwindigkeiten, Schwierigkeiten, Gründungsgrenzwerte, Namen der Entwicklungsstufen (`development_stages`) |
 | POST | `/auth/register`, `/auth/login`, `/auth/logout` | Passwortkonten (Mehrspieler-Vorbereitung) |
 
 ### Spielstände

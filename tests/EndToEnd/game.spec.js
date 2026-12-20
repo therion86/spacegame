@@ -32,6 +32,21 @@ test('Neues Spiel → freie Heimatweltwahl → Gründung → Gebäudebau', async
   await page.waitForTimeout(2500);
   await page.screenshot({ path: 'screenshots/05-overview.png' });
 
+  // Nahansicht des Kolonieviertels: Umschalter, Gebäudename unter dem Mauszeiger, zurück in den Orbit
+  await page.locator('.view-switch button', { hasText: 'Kolonie' }).click();
+  await expect(page.locator('.overview-stage')).toHaveClass(/near/);
+  const stageBox = await page.locator('.overview-stage').boundingBox();
+  await expect(async () => {
+    for (const [x, y] of [[0.5, 0.5], [0.45, 0.45], [0.55, 0.55], [0.4, 0.55], [0.6, 0.45], [0.5, 0.65], [0.5, 0.38]]) {
+      await page.mouse.move(stageBox.x + stageBox.width * x, stageBox.y + stageBox.height * y);
+      if (await page.locator('.site-tip').isVisible()) break;
+    }
+    await expect(page.locator('.site-tip')).toContainText(/Stufe 1/, { timeout: 500 });
+  }).toPass({ timeout: 45_000 });
+  await page.screenshot({ path: 'screenshots/05b-colony.png' });
+  await page.locator('.view-switch button', { hasText: 'Orbit' }).click();
+  await expect(page.locator('.overview-stage')).not.toHaveClass(/near/);
+
   // Gebäude
   await page.locator('.nav-item', { hasText: 'Gebäude' }).first().click();
   const card = page.locator('.bcard', { hasText: 'Metallmine' }).first();

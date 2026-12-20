@@ -97,3 +97,12 @@ Andockplätze, Verteidigung und Schild stehen in den Stationswerten, wirken aber
 
 ## D-032 Stationen im Spielstand: Baum statt Koordinaten
 Der Export enthält je Modul nur Definition, Elternindex, Anschlusspunkte, `roll`, Stufe und Zustand; Positionen und Drehungen werden beim Import neu berechnet und wie beim Bau geprüft. **Warum:** Ein manipulierter Spielstand kann so keine überlappenden oder freischwebenden Module, keinen zweiten Kern und keine überzähligen Modulplätze erzeugen. `FORMAT_VERSION` bleibt 1, weil der Abschnitt `stations` optional ist und ältere Spielstände unverändert gültig bleiben.
+
+## D-033 Koloniegebäude als überhöhte 3D-Modelle
+Die Gebäude der eigenen Kolonie stehen als 3D-Modelle in einem Viertel um die Hauptstadt, weit größer als maßstabsgetreu, dazu gibt es eine Nahansicht. **Warum:** Jede Ausbaustufe soll auf dem Planeten zu sehen sein; im Oberflächen-Shader oder im echten Maßstab wäre ein einzelnes Gebäude nicht erkennbar. Das schränkt die frühere Festlegung ein, Bebauung nur im Shader darzustellen; für die Städte gilt sie weiter.
+
+## D-034 Architektur als Daten, Formen als Code
+Farben, Bauform und Fahrzeug stehen je Spezies in `config/species` und werden beim Laden geprüft (`Species\Architecture`). Die Geometrie der sechs Bauformen liegt in `colonyKit.js`. **Warum:** So bleibt die Gestaltung eines Volkes ohne Codeänderung anpassbar, ohne eine eigene Beschreibungssprache für 3D-Formen einzuführen. Tests halten die Listen von Server und Client zusammen.
+
+## D-035 Verkehr zeigt Ausbaustufen, nicht Wirtschaft
+Die Zahl der Fahrzeuge folgt fest aus den Gebäudestufen und hat keinen Einfluss auf Produktion oder Transport. **Warum:** Jeder Ausbau soll spürbar mehr Leben bringen. Eine echte Simulation einzelner Fahrzeuge widerspräche der ereignisbasierten Simulation.

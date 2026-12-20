@@ -5,6 +5,9 @@ import * as THREE from 'three';
 import { PLANET_VERT, PLANET_FRAG, CLOUD_FRAG, ATMO_VERT, ATMO_FRAG, RING_VERT, RING_FRAG } from './shaders.js';
 import { graphics } from '../core/settings.js';
 import { settlementsFor, habitatFor, devFraction, MAX_SETTLEMENTS } from './settlements.js';
+import { buildDistrict, buildingMaterial, kitGeometry } from './colonyDistrict.js';
+import { buildingModel } from './colonyKit.js';
+import { frameAt, SITE_SCALE } from './colonyLayout.js';
 
 const col = (hex, fallback = '#888888') => new THREE.Color(hex || fallback);
 /** Siedlungsstil → Shaderwert: 1 = realistisch (Terraner), 0 = Standard. */
@@ -35,6 +38,8 @@ function spinPhase(dna) {
  * opts.style: Siedlungsstil des Volkes (`settlement_style` der Spezies; 'realistic' oder Standard).
  * opts.satellites / opts.aircraft: Stufen der Satellitentechnik und Flugkontrolle des Besitzers
  *   (Feld `orbital` der API: satellites, air_traffic). opts.static: Standbild ohne Flugverkehr.
+ * opts.colony: Kolonieviertel mit einzelnen Gebäuden { defs, architecture, levels, construction },
+ *   siehe colonyDistrict.js. Nur für eigene Kolonien; fremde Ausbaustufen kennt der Client nicht.
  */
 export function buildPlanetGroup(dna, opts = {}) {
   const v = dna.visual || {};
@@ -93,6 +98,7 @@ export function buildPlanetGroup(dna, opts = {}) {
         cCloud: { value: col(v.cloud_color, '#ffffff') }, uSun: uniforms.uSun,
         uCoverage: { value: coverage }, uScale: { value: v.cloud_scale ?? 2.5 }, uTime: { value: 0 },
         uOctaves: { value: Math.max(3, q.oct - 1) },
+        uClear: { value: new THREE.Vector4(0, 1, 0, 0) },
       },
     }));
     group.add(clouds);
@@ -137,6 +143,14 @@ export function buildPlanetGroup(dna, opts = {}) {
     ? buildAirTraffic(dna, uniforms, opts.aircraft ?? 0) : null;
   if (air) surface.add(air.group);
 
+  // Kolonieviertel: einzelne Gebäude, Straßen und Verkehr rund um die Hauptstadt
+  const district = inhabited && !opts.static && opts.colony?.architecture
+    ? buildDistrict(dna, uniforms, { defs: opts.colony.defs, style: opts.colony.architecture, shadows: graphics().quality !== 'low' }) : null;
+  if (district) {
+    district.set(opts.colony.levels || {}, opts.colony.construction || {});
+    surface.add(district.group);
+  }
+
   // Achsneigung
   const tilt = THREE.MathUtils.degToRad(Math.min(dna.axial_tilt ?? 15, 40));
   group.rotation.z = tilt * 0.6;
@@ -146,7 +160,7 @@ export function buildPlanetGroup(dna, opts = {}) {
   const capital = inhabited ? settlementsFor(dna)[0] || null : null;
   const tmp = { cap: new THREE.Vector3(), axis: new THREE.Vector3(), sun: new THREE.Vector3(), a: new THREE.Vector3(), b: new THREE.Vector3() };
   return {
-    group, surface, clouds, atmo, ring, uniforms, capital,
+    group, surface, clouds, atmo, ring, uniforms, capital, district,
     extent: orbit?.extent ?? 1.06,
     /** Rotationsperiode in Weltzeit-Millisekunden. */
     periodMs: Math.max(1, dna.rotation_hours || 24) * 3_600_000,
@@ -154,14 +168,20 @@ export function buildPlanetGroup(dna, opts = {}) {
     /**
      * @param {number} t Sekunden seit Start (Wolkendrift, Satelliten)
      * @param {number|undefined} spin Rotationswinkel (Echtzeitmodus); ohne Angabe Zeitraffer
+     * @param {number} focus 0 = Blick aus dem Orbit, 1 = Nahansicht des Kolonieviertels
      */
-    update(t, spin) {
+    update(t, spin, focus = 0) {
       uniforms.uTime.value = t;
       const angle = spin ?? t * rotSpeed;
       surface.rotation.y = angle;
       if (clouds) {
         clouds.rotation.y = spin === undefined ? t * rotSpeed * 1.25 : angle + t * 0.004;
         clouds.material.uniforms.uTime.value = t;
+        // Über dem Kolonieviertel lichtet sich die Wolkendecke, in der Nahansicht vollständig
+        if (district) {
+          const c = tmp.a.set(capital[0], capital[1], capital[2]).applyAxisAngle(tmp.axis.set(0, 1, 0), angle - clouds.rotation.y);
+          clouds.material.uniforms.uClear.value.set(c.x, c.y, c.z, 0.7 + 0.3 * focus);
+        }
       }
       orbit?.update(t);
       air?.update(t);
@@ -190,6 +210,7 @@ export function buildPlanetGroup(dna, opts = {}) {
       return -Math.atan2(capital[0], capital[2]) + 0.45;
     },
     dispose() {
+      district?.dispose();
       group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
     },
   };
@@ -430,7 +451,7 @@ export class PlanetView {
     this.renderer.setClearColor(0x000000, 0);
     container.append(this.renderer.domElement);
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
+    this.camera = new THREE.PerspectiveCamera(32, 1, 0.02, 100);
     this.fill = fill;
     this.zoom = 1;
     this.boundRadius = 1.06;
@@ -444,6 +465,11 @@ export class PlanetView {
     this.t0 = performance.now();
     this.drag = null;
     this.rot = { x: 0.15, y: 0 };
+    // Nahansicht des Kolonieviertels: Ziel (0/1), aktueller Übergang, Blickwinkel und Abstand
+    this.focusTarget = 0;
+    this.focus = 0;
+    this.near = { az: 1.1, el: 0.6, zoom: 1 };
+    this.onFocus = null;
     this.resize();
     this._ro = new ResizeObserver(() => this.resize());
     this._ro.observe(container);
@@ -456,9 +482,14 @@ export class PlanetView {
   _bindControls() {
     const el = this.renderer.domElement;
     el.style.cursor = 'grab';
-    el.addEventListener('pointerdown', (e) => { this.drag = { x: e.clientX, y: e.clientY, rx: this.rot.x, ry: this.rot.y }; el.setPointerCapture(e.pointerId); el.style.cursor = 'grabbing'; });
+    el.addEventListener('pointerdown', (e) => { this.drag = { x: e.clientX, y: e.clientY, rx: this.rot.x, ry: this.rot.y, az: this.near.az, el: this.near.el }; el.setPointerCapture(e.pointerId); el.style.cursor = 'grabbing'; });
     el.addEventListener('pointermove', (e) => {
       if (!this.drag) return;
+      if (this.focusTarget) {
+        this.near.az = this.drag.az + (e.clientX - this.drag.x) * 0.005;
+        this.near.el = Math.max(0.14, Math.min(1.45, this.drag.el + (e.clientY - this.drag.y) * 0.004));
+        return;
+      }
       this.rot.y = this.drag.ry + (e.clientX - this.drag.x) * 0.006;
       this.rot.x = Math.max(-1.2, Math.min(1.2, this.drag.rx + (e.clientY - this.drag.y) * 0.006));
     });
@@ -467,7 +498,14 @@ export class PlanetView {
     el.addEventListener('pointercancel', up);
     el.addEventListener('wheel', (e) => {
       e.preventDefault();
-      this.zoom = Math.max(0.45, Math.min(2.5, this.zoom * (1 + Math.sign(e.deltaY) * 0.08)));
+      const f = 1 + Math.sign(e.deltaY) * 0.08;
+      if (this.focusTarget) {
+        if (f > 1 && this.near.zoom >= 1.6) this.setFocus(false);   // weiter heraus: zurück in den Orbit
+        else this.near.zoom = Math.max(0.3, Math.min(1.6, this.near.zoom * f));
+        return;
+      }
+      if (f < 1 && this.zoom <= 0.45 && this.planet?.district) { this.setFocus(true); return; }
+      this.zoom = Math.max(0.45, Math.min(2.5, this.zoom * f));
     }, { passive: false });
   }
 
@@ -476,6 +514,7 @@ export class PlanetView {
    * @param {{development?: number, spin?: 'real'|'fast', clock?: () => number, speed?: number}} opts
    *   spin 'real': Rotation folgt der Weltzeit (clock, ms) – Tag und Nacht entsprechen der Ortszeit.
    *   spin 'fast': beschleunigte Schaudarstellung. Standard aus den Grafikeinstellungen.
+   *   faceCapital: Startblick auf die Hauptstadt statt auf den Nullmeridian.
    */
   setPlanet(dna, opts = {}) {
     if (this.planet) {
@@ -489,6 +528,80 @@ export class PlanetView {
     this.speed = Math.max(1, opts.speed || 1);
     this.boundRadius = Math.max(this.planet.extent, dna.ring ? dna.ring.outer * 0.92 : 1.06);
     this.fitCamera();
+    if (opts.faceCapital && this.planet.capital) {
+      this.planet.update(0, this._spin());
+      const c = this._capitalLocal();
+      this.rot.y = -Math.atan2(c.x, c.z);
+      this.rot.x = Math.max(-1.2, Math.min(1.2, Math.atan2(c.y, Math.hypot(c.x, c.z))));
+    }
+  }
+
+  /** Richtung der Hauptstadt vor der Drehung durch die Ansicht. */
+  _capitalLocal() { return this._toView(this.planet.capital); }
+
+  /** Punkt der Oberfläche vor der Drehung durch die Ansicht. */
+  _toView(c) {
+    return new THREE.Vector3(c[0], c[1], c[2]).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.planet.surface.rotation.y).applyQuaternion(this.planet.group.quaternion);
+  }
+
+  /** Aktualisiert Ausbaustufen und Baustellen des Kolonieviertels, ohne den Planeten neu zu bauen. */
+  setColony(levels, construction = {}) { return this.planet?.district?.set(levels, construction) ?? false; }
+
+  /** Wechselt zwischen Orbit (false) und Nahansicht des Kolonieviertels (true). */
+  setFocus(on, instant = false) {
+    const next = on && this.planet?.district ? 1 : 0;
+    if (next === this.focusTarget) return;
+    this.focusTarget = next;
+    if (next) this.near.zoom = Math.min(1, this.near.zoom);
+    else this.zoom = Math.max(this.zoom, 0.6);
+    if (instant) this.focus = next;
+    this.onFocus?.(!!next);
+  }
+
+  /** Gebäude unter dem Mauszeiger (Fensterkoordinaten) oder null. */
+  pick(clientX, clientY) {
+    const d = this.planet?.district;
+    if (!d) return null;
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const p = new THREE.Vector3(), up = new THREE.Vector3(), q = new THREE.Vector3();
+    let best = null, bd = Infinity;
+    for (const [id, s] of Object.entries(d.sites)) {
+      if (!d.shown.has(id)) continue;
+      p.set(...s.p).multiplyScalar(1.006).applyMatrix4(this.planet.surface.matrixWorld);
+      const dist = p.distanceTo(this.camera.position);
+      if (up.copy(p).normalize().dot(q.copy(this.camera.position).sub(p)) <= 0) continue;   // Rückseite
+      const radius = SITE_SCALE * this._pxPerUnit() / dist / this.renderer.getPixelRatio();
+      p.project(this.camera);
+      const px = Math.hypot(r.left + (p.x + 1) / 2 * r.width - clientX, r.top + (1 - p.y) / 2 * r.height - clientY);
+      if (px < Math.max(8, radius) && px < bd) { bd = px; best = id; }
+    }
+    return best;
+  }
+
+  _pxPerUnit() { return this.renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2)); }
+
+  /** Kamera setzen: Orbit, Nahansicht oder Übergang dazwischen (auf einem Bogen um den Planeten). */
+  _placeCamera() {
+    const ox = this.offsetX * this.distance * 0.25;
+    const pos = new THREE.Vector3(ox, 0, this.distance), look = new THREE.Vector3(ox, 0, 0), up = new THREE.Vector3(0, 1, 0);
+    if (this.focus > 0) {
+      const e = this.focus * this.focus * (3 - 2 * this.focus);
+      const { center, radius } = this.planet.district.view;
+      const c = this._toView(center).applyQuaternion(this.pivot.quaternion);
+      const f = frameAt(center);
+      const dir = (v) => new THREE.Vector3(...v).transformDirection(this.planet.surface.matrixWorld);
+      const { az, el, zoom } = this.near, dist = (0.12 + radius * 2.0) * zoom / Math.min(1, this.camera.aspect / 1.3);
+      const near = c.clone().addScaledVector(c, Math.sin(el) * dist)
+        .addScaledVector(dir(f.x), Math.cos(el) * Math.cos(az) * dist).addScaledVector(dir(f.z), Math.cos(el) * Math.sin(az) * dist);
+      const r = THREE.MathUtils.lerp(pos.length(), near.length(), e);
+      const turn = new THREE.Quaternion().setFromUnitVectors(pos.clone().normalize(), near.clone().normalize());
+      pos.normalize().applyQuaternion(new THREE.Quaternion().slerp(turn, e)).multiplyScalar(r);
+      look.lerp(c, e);
+      up.lerp(c, e).normalize();
+    }
+    this.camera.position.copy(pos);
+    this.camera.up.copy(up);
+    this.camera.lookAt(look);
   }
 
   /** Aktueller Rotationswinkel im Echtzeitmodus (undefined = Zeitraffer). */
@@ -536,12 +649,19 @@ export class PlanetView {
     const t = (performance.now() - this.t0) / 1000;
     this.pivot.rotation.x = this.rot.x;
     this.pivot.rotation.y = this.rot.y;
-    this.camera.position.set(this.offsetX * this.distance * 0.25, 0, this.distance);
-    this.camera.lookAt(this.offsetX * this.distance * 0.25, 0, 0);
+    const dt = Math.min(0.1, t - (this._last ?? t));
+    this._last = t;
+    this.focus = this.focusTarget > this.focus ? Math.min(1, this.focus + dt / 1.4) : Math.max(this.focusTarget, this.focus - dt / 1.4);
     if (this.planet) {
       // Die Sonne dreht mit: Ziehen ändert den Blickwinkel, nicht die Tageszeit.
       this.planet.uniforms.uSun.value.copy(SUN_DIR).applyQuaternion(this.pivot.quaternion);
-      this.planet.update(t, this._spin());
+      this.planet.update(t, this._spin(), this.focus);
+      this.pivot.updateMatrixWorld(true);
+    }
+    this._placeCamera();
+    if (this.planet?.district) {
+      const d = this._toView(this.planet.district.view.center).applyQuaternion(this.pivot.quaternion).distanceTo(this.camera.position);
+      this.planet.district.update(t, d, this._pxPerUnit());
     }
     this.renderer.render(this.scene, this.camera);
   }
@@ -584,14 +704,7 @@ export function planetThumbnail(dna, { size = 96, development = 0, style, satell
     const stored = localStorage.getItem(key);
     if (stored) { memCache.set(key, stored); return stored; }
   } catch { /* localStorage nicht verfügbar */ }
-  if (!thumbRenderer) {
-    thumbRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-    thumbRenderer.setPixelRatio(1);
-    thumbRenderer.setClearColor(0x000000, 0);
-    thumbScene = new THREE.Scene();
-    thumbCamera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
-  }
-  thumbRenderer.setSize(size, size, false);
+  setupThumbs(size);
   const hasRing = !!dna.ring;
   thumbCamera.position.set(0, 0, hasRing ? 4.6 + dna.ring.outer * 0.9 : 4.1);
   thumbCamera.lookAt(0, 0, 0);
@@ -609,6 +722,45 @@ export function planetThumbnail(dna, { size = 96, development = 0, style, satell
   p.dispose();
   memCache.set(key, url);
   try { localStorage.setItem(key, url); } catch { pruneThumbCache(); }
+  return url;
+}
+
+function setupThumbs(size) {
+  if (!thumbRenderer) {
+    thumbRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    thumbRenderer.setPixelRatio(1);
+    thumbRenderer.setClearColor(0x000000, 0);
+    thumbScene = new THREE.Scene();
+    thumbCamera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
+  }
+  thumbRenderer.setSize(size, size, false);
+}
+
+const BUILDING_LIGHT = { uSun: { value: new THREE.Vector3(-0.55, 0.75, 0.6) }, uSunColor: { value: new THREE.Color(1.35, 1.3, 1.2) }, uTime: { value: 0 } };
+
+/**
+ * Bild eines Gebäudes (Data-URL): dasselbe Modell, das im Kolonieviertel auf dem Planeten steht.
+ * @param {{asset: string, max_level: number}} def
+ * @param {number} level @param {object} architecture `architecture` der Spezies
+ */
+export function buildingImage(def, level, architecture, size = 184) {
+  const key = `b.${def.asset}.${level}.${architecture.form}.${architecture.wall}.${size}`;
+  if (memCache.has(key)) return memCache.get(key);
+  setupThumbs(size);
+  const geo = kitGeometry(buildingModel(def.asset, level, architecture, { max: def.max_level }));
+  geo.translate(0, 1, 0);                        // Shader liest die Hochachse aus der Lage zum Ursprung
+  const mat = buildingMaterial(BUILDING_LIGHT, architecture);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;
+  thumbScene.add(mesh);
+  thumbCamera.position.set(1.75, 2.8, 2.75);
+  thumbCamera.lookAt(0, 1.24, 0);
+  thumbRenderer.render(thumbScene, thumbCamera);
+  const url = thumbRenderer.domElement.toDataURL('image/webp', 0.9);
+  thumbScene.remove(mesh);
+  geo.dispose();
+  mat.dispose();
+  memCache.set(key, url);
   return url;
 }
 

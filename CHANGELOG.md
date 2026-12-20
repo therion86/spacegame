@@ -2,6 +2,26 @@
 
 Alle nennenswerten Änderungen. Format angelehnt an „Keep a Changelog“, Versionierung nach SemVer.
 
+## [0.7.0] – 2026-12-20
+
+### Hinzugefügt
+- **Kolonieviertel:** Die Gebäude der Kolonie stehen als 3D-Modelle auf dem Planeten, rund um die Hauptstadt und mit Straßen verbunden.
+  - Jeder Gebäudetyp hat je Planet einen festen Platz. Wasserwerke stehen möglichst am Wasser, Bauplätze im Meer auf Plattformen.
+  - Jede Ausbaustufe ist zu sehen: Das Hauptgebäude wächst, und genau ein Anbau kommt hinzu. Neue Stufen wachsen sichtbar aus dem Boden.
+  - Laufende Bauaufträge zeigen Gerüst und Baukran.
+  - Schatten nach Sonnenstand, nachts beleuchtete Fenster und Laternen, Rauch und Dampf.
+- **Mehr Verkehr mit jeder Stufe, für alle Völker:** Jede Gebäudestufe bringt drei Bodenfahrzeuge, jede zweite eine Flugdrohne, jede fünfte ein Orbitalshuttle.
+- **Eigene Architektur je Volk:** sechs Bauformen mit eigenen Farben und Fahrzeugen, festgelegt in `config/species/species.php` (`architecture`) und vom Server geprüft.
+- **Nahansicht „Kolonie“** in der Übersicht (Umschalter oder Mausrad bis zum Anschlag) mit freier Kamera. Der Mauszeiger zeigt Gebäude, Stufe und Bauauftrag; ein Klick öffnet die Gebäudeliste.
+- API: `GET /meta` liefert je Gebäude `max_level` und je Spezies `architecture`.
+
+### Geändert
+- Die Gebäudekarten zeigen das 3D-Modell des eigenen Volkes in der aktuellen Stufe statt einer für alle gleichen Zeichnung. Noch nicht gebaute Gebäude erscheinen blass als Vorschau.
+- Die Übersicht startet mit Blick auf die Hauptstadt. Über dem Kolonieviertel lichten sich die Wolken.
+
+### Behoben
+- Schwarze Punkte entlang der Küsten, die aus der Nähe sichtbar wurden.
+
 ## [0.6.0] – 2026-12-11
 
 ### Hinzugefügt

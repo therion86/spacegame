@@ -652,7 +652,7 @@ final class Kernel
         }
         $buildings = [];
         foreach ($c->buildings() as $id => $b) {
-            $buildings[$id] = ['id' => $id, 'name' => $b['name'], 'category' => $b['category'], 'description' => $b['description'], 'asset' => $b['asset'] ?? $id];
+            $buildings[$id] = ['id' => $id, 'name' => $b['name'], 'category' => $b['category'], 'description' => $b['description'], 'asset' => $b['asset'] ?? $id, 'max_level' => (int) $b['max_level']];
         }
         $ships = [];
         foreach ($c->ships() as $id => $s) {

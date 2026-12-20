@@ -213,6 +213,9 @@ final class Content
         // Technologiebaum: DAG, Verweise, Erreichbarkeit (auch über Gebäude)
         \Aeternis\Research\TechTree::validate($this->technologies, $this->buildings, $this->resources);
         \Aeternis\Ships\ShipCatalog::validate($this->ships, $this->technologies, $this->buildings, $this->resources);
+        foreach ($this->species as $id => $sp) {
+            \Aeternis\Species\Architecture::validate((string) $id, (array) ($sp['architecture'] ?? []));
+        }
         \Aeternis\Stations\StationCatalog::validate($this->stationModules, $this->technologies, $this->resources, (array) ($this->balance['stations'] ?? []));
     }
 

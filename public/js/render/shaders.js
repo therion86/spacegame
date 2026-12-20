@@ -437,6 +437,9 @@ void main(){
   if (uMode != 1) {
     vec3 dpdx = dFdx(vWorldPos), dpdy = dFdy(vWorldPos);
     float dhx = dFdx(bump), dhy = dFdy(bump);
+    // Steigung begrenzen: An Küsten springt die Höhe, aus der Nähe entstünden sonst schwarze Punkte
+    float mx = length(dpdx) * 40.0, my = length(dpdy) * 40.0;
+    dhx = clamp(dhx, -mx, mx); dhy = clamp(dhy, -my, my);
     vec3 r1 = cross(dpdy, N), r2 = cross(N, dpdx);
     float det = dot(dpdx, r1);
     vec3 grad = sign(det) * (dhx * r1 + dhy * r2);
@@ -498,6 +501,7 @@ void main(){
 
 export const CLOUD_FRAG = /* glsl */`
 precision highp float;
+uniform vec4 uClear; // Richtung des Kolonieviertels, Stärke der Lichtung
 uniform vec3 uOffset, cCloud, uSun;
 uniform float uCoverage, uScale, uTime;
 uniform int uOctaves;
@@ -513,6 +517,7 @@ void main(){
   float t = mix(0.55, -0.45, uCoverage);
   float a = smoothstep(t, t + 0.32, n);
   a *= 0.92;
+  a *= 1.0 - uClear.w * smoothstep(0.955, 0.988, dot(p, uClear.xyz));
   vec3 N = normalize(vNormalW);
   float NdL = dot(N, normalize(uSun));
   float lit = clamp((NdL + 0.15) / 1.15, 0.0, 1.0);

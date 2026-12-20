@@ -34,6 +34,7 @@ Diese Datei gilt für jede Weiterentwicklung. Die vollständige Spezifikation st
 | Heimatplanetenschutz | `src/Domain/Homeworld/`, Trigger in `0001_initial_schema.sql` | `docs/HOMEWORLD_PROTECTION.md` |
 | Datenbank | `database/migrations/` | `docs/DATABASE.md` |
 | Grafik | `public/js/render/` | `docs/GRAPHICS.md` |
+| Kolonieviertel (3D-Gebäude, Verkehr) | `render/colonyKit.js`, `render/colonyLayout.js`, `render/colonyDistrict.js`, `architecture` in `config/species/`, `src/Species/Architecture.php` | `docs/GRAPHICS.md` |
 | Docker | `Dockerfile`, `compose.yaml`, `docker/` | `docs/DOCKER.md`, `docs/BACKUP_RESTORE.md` |
 | Forschung | `config/technologies/`, `src/Research/`, `views/research.js` | `docs/RESEARCH.md` |
 | Schiffbau | `config/ships/`, `src/Ships/`, `views/shipyard.js`, `ui/shipArt.js` | `docs/SHIPS.md` |

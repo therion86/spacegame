@@ -25,7 +25,7 @@ Alle Planeten werden zur Laufzeit aus ihrer DNA gerendert – keine Bilddateien.
 | Atmosphäre | Rückseiten-Hülle mit additivem Glühen zum Rand hin, Dämmerungsfärbung; Intensität im Alpha-Kanal (damit der transparente Canvas nicht schwarz übermalt wird) |
 | Ringe | Ringgeometrie mit Bändern, Transparenz und Planetenschatten |
 
-`PlanetView` passt den Kameraabstand automatisch an Containergröße und Seitenverhältnis an (Planet inkl. Ringe füllt den Anteil `fill`), Mausrad zoomt relativ dazu, Ziehen dreht. Rendering pausiert, wenn die Ansicht unsichtbar ist (IntersectionObserver, `document.hidden`).
+`PlanetView` passt den Kameraabstand automatisch an Containergröße und Seitenverhältnis an (Planet inkl. Ringe füllt den Anteil `fill`), Mausrad zoomt relativ dazu (am Anschlag wechselt es ins Kolonieviertel), Ziehen dreht. Rendering pausiert, wenn die Ansicht unsichtbar ist (IntersectionObserver, `document.hidden`).
 
 ### Entwicklung und Siedlungsorte
 
@@ -65,7 +65,27 @@ In Innenstädten (Stadtkerne an Land) und in dichten Plattformmitten stehen ab E
 - **Tag:** helle Glasdächer mit Schatten, die von der Sonne weg fallen. Die Schattenlänge folgt dem Sonnenstand (Kotangens der Sonnenhöhe, begrenzt) und wird zur Tag-Nacht-Grenze hin länger. Die Sonnenrichtung kommt als `vSunObj` (transponierte Modellrotation · `uSun`) aus dem Vertex-Shader.
 - **Nacht:** Fensterlicht und rot blinkende Flugwarnlichter auf den höchsten Türmen (`uTime`).
 
-Echte 3D-Türme wären bei der größten Zoomstufe (etwa halber Planet im Bild) nur Nadeln; deshalb bleibt es eine Darstellung im Oberflächen-Shader. Kuppelwelten haben keine Hochhäuser.
+Diese Hochhäuser bleiben eine Darstellung im Oberflächen-Shader: Maßstabsgetreue 3D-Türme wären aus dem Orbit nur Nadeln. Die Gebäude der Kolonie selbst stehen dagegen als überhöhte 3D-Modelle im Kolonieviertel (nächster Abschnitt, D-033). Kuppelwelten haben keine Hochhäuser.
+
+### Kolonieviertel: Gebäude, Baustellen, Verkehr
+
+Rund um die Hauptstadt der eigenen Kolonie steht jedes Gebäude als 3D-Modell. Eingaben sind ausschließlich Spielwerte: `levels` der Kolonie, laufende Bauaufträge und `architecture` der Spezies. Der Maßstab ist bewusst überhöht (ein Bauplatz hat 2,6 % des Planetenradius).
+
+| Modul | Aufgabe |
+|---|---|
+| `render/colonyKit.js` | Reine Geometrie ohne Three.js: sechs Bauformen, 17 Gebäudetypen, Gerüst, Kran, Fahrzeuge, Verkehrsmenge je Stufe |
+| `render/colonyLayout.js` | Bebauungsplan: fester Platz je Gebäudetyp, Wasserlage, Straßennetz |
+| `render/colonyDistrict.js` | Three.js: ein Mesh für die Bebauung, eines für Schatten, ein instanziertes für den Verkehr, Punkte für Rauch |
+
+- **Bauformen:** Jedes Volk liefert dieselben sechs Teile (Baukörper, Halle, Behälter, Kuppel, Mast, Schornstein) in seiner Form. Die Gebäudetypen setzen sich daraus zusammen. Ein neuer Gebäudetyp braucht deshalb nur einen Eintrag in `TYPE`, ein neues Volk nur eine Bauform in `FORM` (und in `Species\Architecture::FORMS`).
+- **Stufen:** `main()` zeichnet das Hauptgebäude, das mit jeder Stufe höher wird, teils mit Zusatzbauten ab bestimmten Stufen. `part()` ergänzt je Stufe genau einen Anbau auf drei Ringen (40 Plätze). `tests/js/colony.test.mjs` prüft für alle Völker, Gebäude und Stufen, dass Flächen hinzukommen und die Höhe nie sinkt.
+- **Bauplätze:** Sechseckraster um die Hauptstadt. Der Platz hängt nur von Planet-DNA und Reihenfolge der Gebäudedefinitionen ab; neue Gebäudetypen gehören deshalb ans Ende der Konfiguration. Plätze im Wasser stehen auf Plattformen.
+- **Verkehr je Stufe:** drei Bodenfahrzeuge (eines auf der Straße, zwei auf dem Gelände), jede zweite Stufe eine Drohne zwischen zwei Gebäuden, jede fünfte ein Orbitalshuttle. Bewegt wird alles im Vertex-Shader. Das Bodenfahrzeug einer einzelnen Kolonie ohne Straße fährt auf dem Gelände.
+- **Licht:** Sonnenstand wie beim Planeten; nachts leuchten Fenster, Laternen und Lichtbänder. Schatten werden entlang der Sonnenrichtung auf den Boden gelegt und mit dem Minimum gemischt, damit Überlappungen nicht dunkler werden (entfällt bei Qualität `low`).
+- **Aktualisierung:** `PlanetView.setColony(levels, construction)` baut das Viertel nur bei geänderten Werten neu; gestiegene Stufen wachsen in 1,8 s aus dem Boden.
+- **Nahansicht:** `PlanetView.setFocus(true)` fährt die Kamera auf einem Bogen zum Viertel; Ziehen dreht und neigt, das Mausrad zoomt. `pick()` liefert das Gebäude unter dem Mauszeiger.
+- **Gebäudekarten:** `buildingImage()` rendert dasselbe Modell als Bild (nur im Arbeitsspeicher zwischengespeichert).
+- **Fremde Planeten** zeigen kein Viertel: Ihre Ausbaustufen sind dem Client nicht bekannt (Nebel des Krieges). Vorschaubilder lassen es ebenfalls weg.
 
 ### Tag und Nacht
 
@@ -93,7 +113,8 @@ Playwright rendert im Container mit SwiftShader (Software-WebGL): Hauptmenü-Pla
 
 - Sonnensystemansicht bei 12 Planeten und schmalem Fenster: Ringplaneten und Beschriftungen können sich überlappen.
 - Software-Rendering (ohne GPU) erzeugt Vorschaubilder spürbar langsamer.
-- Hochhäuser sind auch bei größter Zoomstufe nur wenige Pixel groß; in kleinen Vorschaubildern fallen sie nicht auf.
+- Im Kolonieviertel fahren Fahrzeuge auf dem Gelände feste Kreise und können durch Anbauten fahren; zwischen den Plattformen laufen die Straßen gerade über Wasser und Küste.
+- Hochhäuser der Städte sind auch bei größter Zoomstufe nur wenige Pixel groß; in kleinen Vorschaubildern fallen sie nicht auf.
 - Flugzeuge sind Lichtpunkte und Linien, keine Modelle; nachts sind sie auch bei größter Zoomstufe nur wenige Pixel groß.
 - Die Autobahnen sind Rauschlinien ohne echtes Straßennetz. Der Nachtverkehr fließt deshalb nur näherungsweise in Straßenrichtung und kann in engen Kurven flimmern.
 - Der realistische Stil arbeitet mit Rauschen auf Planetenmaßstab; in starker Vergrößerung bleiben einzelne Orte unscharfe Lichtpunkte.

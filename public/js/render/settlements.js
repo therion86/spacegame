@@ -93,7 +93,7 @@ const cache = new Map();
  * Gleiche Oktavenzahl wie die niedrigste Grafikstufe; die Auswahl verlangt einen Sicherheitsabstand
  * zur Küstenlinie, damit höhere Stufen (mehr Oktaven) dasselbe Ergebnis liefern.
  */
-function landHeight(dna, p) {
+export function landHeight(dna, p) {
   const v = dna.visual || {};
   const off = v.noise_offset || [0, 0, 0];
   const sc = v.continent_scale ?? 1.4;

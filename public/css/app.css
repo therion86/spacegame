@@ -274,7 +274,8 @@ label.field > span { letter-spacing: 0.06em; text-transform: uppercase; font-siz
 .bcard { display: grid; grid-template-columns: 92px 1fr; gap: 12px; padding: 12px; background: rgba(10, 20, 36, 0.78); border: 1px solid var(--line); border-radius: var(--radius); }
 .bcard.locked { opacity: 0.62; }
 .bcard .art { width: 92px; height: 92px; border: 1px solid var(--line); border-radius: 3px; background: radial-gradient(circle at 50% 35%, rgba(60, 110, 160, 0.25), rgba(5, 10, 20, 0.9)); }
-.bcard .art svg { width: 100%; height: 100%; }
+.bcard .art img { display: block; width: 100%; height: 100%; }
+.bcard .art.planned img { opacity: 0.4; filter: saturate(0.4); }
 .bcard .b-name { font-weight: 600; font-size: 1rem; }
 .bcard .b-level { font-family: var(--mono); color: var(--accent-2); font-size: 0.85rem; }
 .bcard .b-desc { font-size: 0.82rem; color: var(--text-dim); margin: 4px 0 8px; line-height: 1.4; }
@@ -329,6 +330,17 @@ table.data tr:hover td { background: rgba(92, 200, 232, 0.03); }
 .dev-progress .bar > span { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), #ffd08a); }
 .local-time { position: absolute; right: 22px; top: 22px; display: flex; align-items: center; gap: 8px; padding: 6px 12px;
   background: rgba(6, 10, 20, 0.55); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 999px; font-size: 0.84rem; pointer-events: none; }
+.view-switch { position: absolute; z-index: 2; right: 22px; bottom: 92px; background: rgba(4, 10, 20, 0.85); }
+.overview-stage::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.8s;
+  background: linear-gradient(rgba(3, 8, 16, 0.85), transparent 26%, transparent 78%, rgba(3, 8, 16, 0.9)); }
+.overview-stage.near::after { opacity: 1; }
+.near .overview-title .label, .near .overview-facts .label, .near .overview-title .faint { color: var(--text); }
+.near .overview-title, .near .overview-facts { text-shadow: 0 1px 4px #000, 0 0 10px #000; }
+.near .overview-title .tag, .near .overview-title .protect-badge, .near .local-time { background: rgba(4, 10, 20, 0.82); }
+.overview-title, .overview-facts, .local-time { z-index: 1; }
+.site-tip { position: absolute; z-index: 3; pointer-events: none; display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; font-size: 0.85rem; white-space: nowrap;
+  background: rgba(4, 10, 20, 0.9); border: 1px solid var(--line-strong); border-radius: var(--radius); }
+.site-tip .accent { color: var(--accent-2); }
 .local-time .icon { width: 16px; height: 16px; color: #ffd08a; }
 
 /* Ressourcen-Info an Baukosten */
