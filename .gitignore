@@ -17,3 +17,4 @@
 /docker/nginx/https.conf
 .idea/
 .vscode/
+*.bak
