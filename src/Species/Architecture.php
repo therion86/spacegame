@@ -14,6 +14,8 @@ final class Architecture
     /** Bauformen und Fahrzeuge, die public/js/render/colonyKit.js zeichnen kann. */
     public const FORMS = ['block', 'bastion', 'blade', 'cube', 'depot', 'crystal'];
     public const VEHICLES = ['rover', 'crawler', 'glider', 'cube', 'hauler', 'shard'];
+    /** Verkehrssysteme aus public/js/render/colonyTransit.js. */
+    public const TRANSITS = ['road', 'rampart', 'current', 'conduit', 'rail', 'arc'];
     /** Pflichtfarben: Wand, Sockel, Dach, Akzent, Glas, Leuchten, Fensterlicht, Platzbelag, Straße. */
     public const COLORS = ['wall', 'dark', 'roof', 'accent', 'glass', 'light', 'window', 'pad', 'road'];
 
@@ -25,6 +27,13 @@ final class Architecture
         }
         if (!in_array($a['vehicle'] ?? null, self::VEHICLES, true)) {
             throw new \RuntimeException("Spezies $species: unbekannter Fahrzeugtyp");
+        }
+        if (!in_array($a['transit'] ?? null, self::TRANSITS, true)) {
+            throw new \RuntimeException("Spezies $species: unbekanntes Verkehrssystem");
+        }
+        $from = $a['transit_from'] ?? null;
+        if (!is_int($from) || $from < 1 || $from > 8) {
+            throw new \RuntimeException("Spezies $species: transit_from muss eine Entwicklungsstufe von 1 bis 8 sein");
         }
         foreach (self::COLORS as $key) {
             if (!self::isColor($a[$key] ?? null)) {

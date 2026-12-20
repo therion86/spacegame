@@ -2,6 +2,16 @@
 
 Alle nennenswerten Änderungen. Format angelehnt an „Keep a Changelog“, Versionierung nach SemVer.
 
+## [0.10.0] – 2026-12-20
+
+### Hinzugefügt
+- **Eigene Verkehrssysteme je Volk.** Terraner fahren auf Straßen. Die übrigen menschenähnlichen Völker beginnen ebenfalls mit Straßen und Wagen und wechseln ab einer Entwicklungsstufe zu ihrem eigenen System: Khar'Vok ab Stufe 3 auf ummauerte Dammwege mit Kettenfahrzeugen, Zorathi ab Stufe 3 auf Güterbahnen mit Zügen, Vaelorianer ab Stufe 4 auf Leuchtspuren mit schwebenden Gleitern, Elyndra ab Stufe 4 auf schwebende Kristallpfade. Nexus nutzt von Anfang an Magnetschienen. Festgelegt in `architecture.transit` und `transit_from` der Spezies.
+- **Stadtlichter bei Nacht:** Laternen, Fenster, Plattformen und Werke haben weiche Lichthöfe in der Lichtfarbe des Volkes. Aus dem Orbit sind die Städte auf der Nachtseite als leuchtende Flächen zu sehen. Fenster und Laternen leuchten nachts stärker.
+
+### Behoben
+- **Keine Straße endet mehr im Leeren.** Straßen reichen bis auf die Werksplätze, Verbindungswege treffen die Landstraße statt daneben zu enden, Brücken setzen genau am Plattformrand an. Was trotzdem ins Nichts führen würde, bekommt einen Wendeplatz.
+- **Jede Plattform ist angeschlossen.** Alle Teile einer Stadt, Plattformen eingeschlossen, hängen über Straßen und Brücken zusammen, auch auf Welten ohne Wasser.
+
 ## [0.9.0] – 2026-12-20
 
 ### Hinzugefügt

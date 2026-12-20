@@ -154,7 +154,7 @@ export function buildPlanetGroup(dna, opts = {}) {
     surface.add(district.group);
   }
   // Umland dazu: Geländerelief, Bewuchs und Wohnstadt, damit die Gebäude nicht auf einer glatten Kugel stehen
-  const land = inhabited && !opts.static && opts.colony?.architecture ? buildLand(dna, uniforms, { defs: opts.colony.defs, style: opts.colony.architecture, quality: graphics().quality, octaves: q.oct, sites: district?.builtSites }) : null;
+  const land = inhabited && !opts.static && opts.colony?.architecture ? buildLand(dna, uniforms, { defs: opts.colony.defs, style: opts.colony.architecture, quality: graphics().quality, octaves: q.oct, sites: district?.builtSites, siteRoads: district?.siteRoads }) : null;
   if (land) {
     surface.add(land.group);
     surface.material.visible = false;
@@ -571,7 +571,7 @@ export class PlanetView {
   /** Aktualisiert Ausbaustufen und Baustellen des Kolonieviertels, ohne den Planeten neu zu bauen. */
   setColony(levels, construction = {}) {
     const { district, land } = this.planet || {}, changed = district?.set(levels, construction) ?? false;
-    if (changed) land?.setSites(district.builtSites);   // Häuser räumen den Platz für neue Gebäude
+    if (changed) land?.setSites(district.builtSites, district.siteRoads);   // Häuser räumen den Platz für neue Gebäude
     return changed;
   }
 
@@ -753,6 +753,7 @@ export class PlanetView {
       const d = this._toView(this.planet.district.view.center).applyQuaternion(this.pivot.quaternion).distanceTo(this.camera.position);
       this.planet.district.update(t, d, this._pxPerUnit());
     }
+    this.planet?.land?.update?.(this._pxPerUnit());
     this.renderer.render(this.scene, this.camera);
   }
 

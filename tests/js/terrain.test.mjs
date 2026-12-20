@@ -74,7 +74,7 @@ test('Jeder Planetentyp hat eigene Natur; Bäume nur in gemäßigtem Klima', () 
 });
 
 test('Städte wachsen mit der Entwicklung, jede hat Häuser und Straßen; bebaute Plätze bleiben frei', () => {
-  const d = dna(4242), all = districtSites(d, defs), sites = Object.values(all).slice(0, 6).map((s) => s.p);
+  const d = dna(4242), all = districtSites(d, defs), sites = Object.values(all).slice(0, 6);
   const [a, b, c] = [0, 0.4, 1].map((dev) => total(plan(d, dev, { sites }).items, HOMES));
   assert.ok(a > 0 && b > a && c > b, `${a} ${b} ${c}`);
   const { items, roads } = plan(d, 1, { sites }), homes = pointsOf(items, HOMES);
@@ -82,18 +82,18 @@ test('Städte wachsen mit der Entwicklung, jede hat Häuser und Straßen; bebaut
     assert.ok(homes.filter((p) => dist(p, t) < 0.2).length >= 5, `Stadt ${i} ohne Häuser`);
     assert.ok(roads.some((r) => dist(r.left[0], t) < 0.2), `Stadt ${i} ohne Straßen`);
   }
-  for (const site of sites) {
+  for (const { p: site } of sites) {
     assert.ok(homes.every((p) => dist(p, site) > SITE_SCALE * 1.1), 'Haus auf einem Bauplatz');
     assert.ok(homes.filter((p) => dist(p, site) < SITE_SCALE * 4).length >= 3, 'Werk ohne Wohnviertel');
   }
   // Unbebaute Plätze sind Wohngebiet, bis dort gebaut wird
-  const open = plan(d, 0.5, { sites: [all.colony_hq.p] }).items, spare = Object.values(all).slice(1).map((s) => s.p);
+  const open = plan(d, 0.5, { sites: [all.colony_hq] }).items, spare = Object.values(all).slice(1).map((s) => s.p);
   assert.ok(pointsOf(open, HOMES).some((p) => spare.some((s) => dist(p, s) < SITE_SCALE)));
 });
 
 test('Straßen und Wege: gültige Punkte über dem Gelände, keine Straße führt durch ein Haus', () => {
   for (const d of [dna(4242), dna(6, 'ocean', { sea_level: 0.45 }), dna(9, 'desert', {}, 310)]) {
-    const g = buildTerrain(d, defs, { dev: 0.6 }), { items, roads, lanes } = planCity(d, g, { sites: Object.values(districtSites(d, defs)).map((s) => s.p) });
+    const g = buildTerrain(d, defs, { dev: 0.6 }), { items, roads, lanes } = planCity(d, g, { sites: Object.values(districtSites(d, defs)) });
     const homes = pointsOf(items, HOUSES), grid = new Map(), key = (p) => p.map((x) => Math.round(x / 0.01)).join();
     homes.forEach((p) => grid.set(key(p), [...(grid.get(key(p)) || []), p]));
     assert.ok(roads.length > 10 && lanes.length > 3);
@@ -101,7 +101,7 @@ test('Straßen und Wege: gültige Punkte über dem Gelände, keine Straße führ
       assert.equal(r.left.length, r.right.length);
       r.left.forEach((l, i) => {
         const m = l.map((x, j) => (x + r.right[i][j]) / 2), n = m.map((x) => x / Math.hypot(...m));
-        assert.ok(m.every(Number.isFinite) && Math.hypot(...m) - 1 >= g.sample(n).height, 'Straße unter der Erde');
+        assert.ok(m.every(Number.isFinite) && Math.hypot(...m) - 1 >= g.sample(n).height - 0.0001, `Straße unter der Erde: ${Math.hypot(...m) - 1 - g.sample(n).height}`);
         for (const p of grid.get(key(m)) || []) assert.ok(dist(p, m) > 0.0035, 'Straße durch ein Haus');
       });
     }

@@ -14,7 +14,7 @@ final class ArchitectureTest extends TestCase
     /** @return array<string, mixed> */
     private static function valid(): array
     {
-        return ['form' => 'block', 'vehicle' => 'rover', 'smoke' => null] + array_fill_keys(Architecture::COLORS, '#102030');
+        return ['form' => 'block', 'vehicle' => 'rover', 'smoke' => null, 'transit' => 'rail', 'transit_from' => 3] + array_fill_keys(Architecture::COLORS, '#102030');
     }
 
     public function testEverySpeciesHasItsOwnArchitecture(): void
@@ -34,6 +34,8 @@ final class ArchitectureTest extends TestCase
             'leer' => [[]],
             'Bauform' => [['form' => 'igloo'] + self::valid()],
             'Fahrzeug' => [['vehicle' => 'pferd'] + self::valid()],
+            'Verkehrssystem' => [['transit' => 'beamen'] + self::valid()],
+            'Stufe' => [['transit_from' => 9] + self::valid()],
             'Farbe' => [['wall' => 'red'] + self::valid()],
             'CSS-Einschleusung' => [['light' => "#102030;x"] + self::valid()],
             'Rauch fehlt' => [$noSmoke],

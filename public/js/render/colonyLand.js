@@ -3,8 +3,10 @@
 import * as THREE from 'three';
 import { buildTerrain, townsOf } from './colonyTerrain.js';
 import { planCity, LANE_POINTS } from './colonyCity.js';
+import { addTransit, meshData, hoverOf, transitStyle, stageOf } from './colonyTransit.js';
 import { HOUSES, CIVIC_MODELS, houseModel, civicModel, natureModel, vehicleModel, boatModel, localStyle, hash01, rgb } from './colonyKit.js';
 import { kitGeometry, buildingMaterial, LIGHT, VARY, VEHICLE } from './colonyDistrict.js';
+import { frameAt, SITE_SCALE } from './colonyLayout.js';
 import { PLANET_VERT, PLANET_FRAG } from './shaders.js';
 
 /** Aufwand je Grafikstufe. */
@@ -62,7 +64,7 @@ attribute vec2 aGlow;
 attribute vec4 iM;        // Weg (Zeile), Phase, Umläufe je Sekunde, Spurversatz
 attribute vec2 iS;        // Größe, Rundkurs
 uniform sampler2D tLanes;
-uniform float uTime;
+uniform float uTime, uHover;
 ${VARY}
 vec3 at(float s){
   float x = clamp(s, 0.0, 1.0) * ${(LANE_POINTS - 1).toFixed(1)}, i = min(floor(x), ${(LANE_POINTS - 2).toFixed(1)});
@@ -74,7 +76,7 @@ void main(){
   vec3 c = at(s), up = normalize(c), fw = at(min(1.0, s + 0.012)) - at(max(0.0, s - 0.012));
   fw = normalize(fw) * way;
   vec3 sd = normalize(cross(fw, up)), hd = cross(sd, fw);
-  c += sd * iM.w;
+  c += sd * iM.w + up * uHover * step(iM.w, 0.0009) * step(0.0006, iM.w);   // Boote schweben nicht
   float size = iS.x * clamp(distance(cameraPosition, (modelMatrix * vec4(c, 1.0)).xyz) / 0.5, 0.6, 1.6);
   vec4 wp = modelMatrix * vec4(c + (fw * position.x + hd * position.y + sd * position.z) * size, 1.0);
   vCol = aCol; vGlow = vec2(aGlow.x, 1.0); vWin = uv; vUp = wp.xyz;
@@ -82,42 +84,59 @@ void main(){
   gl_Position = projectionMatrix * viewMatrix * wp;
 }
 `;
+// Nachtlichter: ein weicher Lichthof je Laterne, Haus, Plattform und Werk. Additiv, nur auf der Nachtseite.
+// Aus der Ferne fallen die Höfe zu den Lichtern der Stadt zusammen und bleiben mindestens zwei Pixel groß.
+const HALO_VERT = /* glsl */`
+attribute vec4 aHalo;     // Farbe, Größe
+uniform vec3 uSun;
+uniform float uPx;
+varying vec3 vC;
+varying float vCore;
+void main(){
+  vec4 wp = modelMatrix * vec4(position, 1.0), mv = viewMatrix * wp;
+  float night = 1.0 - smoothstep(-0.16, 0.1, dot(normalize(wp.xyz), normalize(uSun))), l = length(mv.xyz);
+  float px = uPx * aHalo.w / l;
+  vCore = smoothstep(6.0, 22.0, px);                     // Glühpunkt nur, wo der Hof groß genug ist
+  vC = aHalo.rgb * night * min(1.0, 0.35 + px / 9.0);
+  mv.xyz *= 1.0 - min(0.2, 0.0035 / l);                  // etwas zur Kamera, damit die eigene Wand den Hof nicht schneidet
+  gl_Position = night > 0.0 ? projectionMatrix * mv : vec4(2.0, 2.0, 2.0, 1.0);
+  gl_PointSize = clamp(px, 2.0, 160.0);
+}
+`;
+const HALO_FRAG = /* glsl */`
+varying vec3 vC;
+varying float vCore;
+void main(){
+  float r = length(gl_PointCoord - 0.5) * 2.0;
+  if (r > 1.0) discard;
+  float g = exp(-r * r * 4.5) - 0.011;
+  gl_FragColor = vec4(vC * g * 0.42 + (vC + 0.25 * length(vC)) * exp(-r * r * 160.0) * 0.8 * vCore, 1.0);
+}
+`;
+const HALO_GAP = 0.0085;  // Abstand der Laternen
+
 const FLAT_MODELS = new Set(['deck', 'pier', 'algae']);   // werfen keinen Schattenfleck
 
-/** Straßennetz als ein Mesh: Fahrbahn, Mittelstreifen und Laternen. */
+/** Alle Verkehrswege als ein Mesh. */
 function roadGeometry(roads, style) {
-  const pos = [], nor = [], col = [], glow = [], asphalt = rgb(style.road), kerb = rgb(style.pad), line = rgb('#d8d4c4'), lamp = rgb(style.light);
-  const mix = (a, b, t, lift = 0) => [0, 1, 2].map((j) => (a[j] + (b[j] - a[j]) * t) * (1 + lift));
-  const quad = (a, b, c, d, color, g) => {
-    for (const p of [a, b, c, b, d, c]) { const l = Math.hypot(...p); pos.push(...p); nor.push(p[0] / l, p[1] / l, p[2] / l); col.push(...color); glow.push(g, 1); }
-  };
-  for (const { left, right, lit } of roads) for (let i = 0; i < left.length - 1; i++) {
-    const strip = (s0, s1, t0, t1, color, g, lift) => {
-      const p = (s, t) => mix(mix(left[i], left[i + 1], t), mix(right[i], right[i + 1], t), s, lift);
-      quad(p(s0, t0), p(s1, t0), p(s0, t1), p(s1, t1), color, g);
-    };
-    strip(0, 0.14, 0, 1, kerb, 0, 0); strip(0.14, 0.86, 0, 1, asphalt, 0, 0); strip(0.86, 1, 0, 1, kerb, 0, 0);
-    if (!lit) continue;
-    strip(0.47, 0.53, 0.3, 0.7, line, 0, 0.00008);
-    const e = i % 2 ? 0 : 0.86;
-    strip(e, e + 0.14, 0.44, 0.56, lamp, 1, 0.0001);
-  }
-  const g = new THREE.BufferGeometry(), n = pos.length / 3;
-  for (const [k, data, size] of [['position', pos, 3], ['normal', nor, 3], ['aCol', col, 3], ['aGlow', glow, 2], ['uv', new Float32Array(n * 2), 2], ['aBase', new Float32Array(n * 3), 3], ['aBorn', new Float32Array(n), 1]]) g.setAttribute(k, new THREE.Float32BufferAttribute(data, size));
+  const data = meshData();
+  for (const r of roads) addTransit(data, r, style);
+  const g = new THREE.BufferGeometry(), n = data.position.length / 3;
+  for (const [k, list, size] of [['position', data.position, 3], ['normal', data.normal, 3], ['aCol', data.aCol, 3], ['aGlow', data.aGlow, 2], ['uv', new Float32Array(n * 2), 2], ['aBase', new Float32Array(n * 3), 3], ['aBorn', new Float32Array(n), 1]]) g.setAttribute(k, new THREE.Float32BufferAttribute(list, size));
   return g;
 }
 
-// Zuletzt berechnetes Gelände: Beim Zurückkehren zur Übersicht entfällt die Rechenzeit
+// Zuletzt gebautes Gelände: Ausbauten ändern nur die Städte, nicht das Relief
 let last = { key: '', terrain: null };
 
 /**
  * @param {object} dna
  * @param {object} uniforms Uniforms der Planetenoberfläche (gemeinsam genutzt)
- * @param {{defs: Array<object>, style: object, quality: string, octaves: number, sites?: number[][]}} cfg sites: bebaute Plätze des Kolonieviertels
- * @returns {null|{group: THREE.Group, setSites: (sites: number[][]) => void, heightAt: (p: THREE.Vector3) => number, items: Record<string, number>, dispose: () => void}}
+ * @param {{defs: Array<object>, style: object, quality: string, octaves: number, sites?: Array<object>, siteRoads?: Array<object>}} cfg sites, siteRoads: bebaute Plätze und Werksstraßen des Kolonieviertels
+ * @returns {null|{group: THREE.Group, setSites: (sites: Array<object>, siteRoads: Array<object>) => void, heightAt: (p: THREE.Vector3) => number, items: Record<string, number>, dispose: () => void}}
  */
-export function buildLand(dna, uniforms, { defs, style, quality = 'medium', octaves = 5, sites = [] }) {
-  const d = DETAIL[quality] || DETAIL.medium;
+export function buildLand(dna, uniforms, { defs, style: full, quality = 'medium', octaves = 5, sites = [], siteRoads = [] }) {
+  const d = DETAIL[quality] || DETAIL.medium, style = transitStyle(full, stageOf(uniforms.uDev.value));
   const dev = uniforms.uDev.value, key = [dna.seed, dna.type, quality, octaves, dev, defs.length].join();
   if (last.key !== key) last = { key, terrain: buildTerrain(dna, defs, { rings: d.rings, segments: d.segments, octaves, dev }) };
   const { terrain } = last;
@@ -148,7 +167,11 @@ export function buildLand(dna, uniforms, { defs, style, quality = 'medium', octa
     vertexShader: BLOB_VERT, fragmentShader: BLOB_FRAG, uniforms: { uSun: uniforms.uSun }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor,
   });
-  const laneMat = new THREE.ShaderMaterial({ vertexShader: LANE_VERT, fragmentShader: LIGHT, uniforms: { ...light, tLanes: { value: null } } });
+  const laneMat = new THREE.ShaderMaterial({ vertexShader: LANE_VERT, fragmentShader: LIGHT, uniforms: { ...light, tLanes: { value: null }, uHover: { value: hoverOf(style) } } });
+  const haloMat = new THREE.ShaderMaterial({
+    vertexShader: HALO_VERT, fragmentShader: HALO_FRAG, uniforms: { uSun: uniforms.uSun, uPx: { value: 1000 } },
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
   const vehicles = [kitGeometry(vehicleModel(style)), kitGeometry(boatModel(style))], kits = new Map();
   const info = { items: {}, roads: 0, vehicles: 0, boats: 0 };
   let current = null;
@@ -161,12 +184,12 @@ export function buildLand(dna, uniforms, { defs, style, quality = 'medium', octa
   };
 
   /** Baut Städte, Straßen und Natur um die bebauten Plätze herum; nur geänderte Plätze lösen etwas aus. */
-  function setSites(next) {
-    const key = next.map((p) => p.map((x) => x.toFixed(4)).join()).sort().join(';');
+  function setSites(next, links = []) {
+    const key = next.map(({ p }) => p.map((x) => x.toFixed(4)).join()).sort().join(';');
     if (key === current) return;
     current = key;
     clear();
-    const plan = planCity(dna, terrain, { ...d, sites: next }), blobs = { p: [], n: [], d: [], h: [] };
+    const plan = planCity(dna, terrain, { ...d, sites: next, siteRoads: links }), blobs = { p: [], n: [], d: [], h: [] };
     info.items = {};
     for (const [model, o] of Object.entries(plan.items)) {
       if (!kits.has(model)) {
@@ -191,7 +214,42 @@ export function buildLand(dna, uniforms, { defs, style, quality = 'medium', octa
       g.instanceCount = blobs.h.length / 2;
       add(g, blobMat, 1);
     }
+    halos(plan, next, links);
     traffic(plan.lanes);
+  }
+
+  /** Nachtlichter an allem, was bewohnt, befahren oder in Betrieb ist. */
+  function halos({ items, roads }, pads, links) {
+    const position = [], data = [], window = rgb(style.window), lamp = style.transit === 'road' ? window : rgb(style.light);
+    const put = (p, lift, color, size, power = 1) => { const l = Math.hypot(...p), k = (l + lift) / l; position.push(p[0] * k, p[1] * k, p[2] * k); data.push(color[0] * power, color[1] * power, color[2] * power, size); };
+    const along = (pts) => {
+      let gap = HALO_GAP / 2;
+      pts.forEach((p, i) => { if (i) gap += Math.hypot(...p.map((x, j) => x - pts[i - 1][j])); if (gap >= HALO_GAP) { gap = 0; put(p, 0.0016, lamp, 0.0095, 0.7); } });
+    };
+    for (const r of roads) if (!r.disc) along(r.left.map((a, i) => a.map((x, j) => (x + r.right[i][j]) / 2)));
+    for (const [a, b] of links) along(Array.from({ length: 24 }, (_, i) => { const q = a.map((x, j) => x + (b[j] - x) * i / 23), l = Math.hypot(...q); return q.map((x) => x / l * 1.001); }));
+    for (const [model, o] of Object.entries(items)) {
+      const home = HOUSES.includes(model) || model === 'pod' || model === 'spire', works = ['dock', 'greenhouse', 'filter'].includes(model);
+      if (!home && !works) continue;
+      const { top } = kits.get(model);
+      for (let i = 0; i < o.count; i++) {
+        if (home && hash01(i * 13 + 5) < 0.25) continue;      // nicht jedes Haus ist wach
+        const tall = top * o.d[i * 4 + 1] * o.d[i * 4 + 2];
+        put(o.p.slice(i * 3, i * 3 + 3), tall * 0.45, window, 0.009 + tall * 0.9, 0.75);
+      }
+    }
+    for (const { p } of pads) {
+      const f = frameAt(p);
+      put(p, 0.006, window, 0.05, 0.6);
+      for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + 0.39; put([0, 1, 2].map((j) => p[j] + (f.x[j] * Math.cos(a) + f.z[j] * Math.sin(a)) * SITE_SCALE * 0.95), 0.003, lamp, 0.013); }
+    }
+    info.halos = position.length / 3;
+    if (!info.halos) return;
+    const g = new THREE.BufferGeometry(), m = new THREE.Points(g, haloMat);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+    g.setAttribute('aHalo', new THREE.Float32BufferAttribute(data, 4));
+    m.frustumCulled = false; m.renderOrder = 3;
+    group.add(m); parts.push(m);
   }
 
   /** Fahrzeuge nach Straßenlänge verteilt, dichter mit der Entwicklung; höchstens d.vehicles. */
@@ -211,6 +269,9 @@ export function buildLand(dna, uniforms, { defs, style, quality = 'medium', octa
         const r = (k) => hash01(y * 131 + i * 17 + k * 7919);
         const speed = (l.boat ? 0.004 + r(1) * 0.004 : 0.006 + r(1) * 0.005) / l.length / (l.loop ? 1 : 2);
         m[kind].push(y, (i + r(2) * 0.8) / n, l.loop && r(3) < 0.5 && !l.boat ? -speed : speed, l.boat ? (r(4) - 0.5) * 0.006 : 0.00075);
+        // Güterbahn: Lok und zwei Wagen dicht hintereinander
+        const cars = !l.boat && style.transit === 'rail' ? 2 : 0;
+        for (let k = 1; k <= cars; k++) { m[kind].push(y, m[kind][m[kind].length - 3 - (k - 1) * 4] - k * VEHICLE * 1.25 / l.length / (l.loop ? 1 : 2), speed, 0.00075); s[kind].push(VEHICLE * 0.85, l.loop ? 1 : 0); }
         s[kind].push(l.boat ? 0.0055 + r(5) * 0.003 : VEHICLE * 0.85, l.loop ? 1 : 0);
       }
     });
@@ -224,13 +285,15 @@ export function buildLand(dna, uniforms, { defs, style, quality = 'medium', octa
     });
   }
 
-  setSites(sites);
+  setSites(sites, siteRoads);
   return {
     group, info, setSites,
+    /** px: Pixel je Längeneinheit in Abstand 1 */
+    update(px) { haloMat.uniforms.uPx.value = px; },
     /** Gegründete Städte für die Nahansicht: Mitte und Winkelradius; die erste ist die Hauptstadt. */
     towns: townsOf(dna, dev).map(({ p, radius }, i) => ({ center: p, radius: i ? Math.max(0.06, radius) : 0.19 })),
     /** Geländehöhe unter einem Punkt in Planetenkoordinaten. */
     heightAt(p) { const l = p.length() || 1; return terrain.sample([p.x / l, p.y / l, p.z / l]).height; },
-    dispose() { clear(); for (const o of [...vehicles, ...[...kits.values()].map((k) => k.src), itemMat, roadMat, blobMat, laneMat]) o.dispose(); },
+    dispose() { clear(); for (const o of [...vehicles, ...[...kits.values()].map((k) => k.src), itemMat, roadMat, blobMat, laneMat, haloMat]) o.dispose(); },
   };
 }

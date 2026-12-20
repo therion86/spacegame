@@ -1,6 +1,6 @@
 # Umsetzungsstand
 
-Stand: 2026-12-20, Version 0.9.0.
+Stand: 2026-12-20, Version 0.10.0.
 
 Legende: **Getestet** = implementiert und durch automatisierte Tests abgedeckt · **Implementiert** = vorhanden, nur manuell/indirekt geprüft · **In Entwicklung** · **Geplant** · **Fehlerhaft** · **Bewusst zurückgestellt**
 
@@ -31,6 +31,7 @@ Legende: **Getestet** = implementiert und durch automatisierte Tests abgedeckt �
 | Freie Heimatweltwahl inkl. Vorschlag | Getestet | E2E, `ApiTest::testSectorSuitabilityMatchesSystemEligibility` |
 | Sechs Spezies mit Modifikatoren und Bewohnbarkeit | Getestet | `EconomyTest`, `HomeworldGuardTest` |
 | WebGL-Planetenrenderer | Implementiert | E2E-Screenshots (Software-WebGL); keine Pixeltests |
+| Verkehrssysteme je Volk (Straße, Dammweg, Leuchtspur, Magnetschiene, Güterbahn, Kristallpfad) mit Wechsel nach Entwicklungsstufe; zusammenhängendes Wegenetz ohne offene Enden; Stadtlichter mit Lichthöfen | Getestet (Netz, Systeme, Stufenwechsel); Optik: Implementiert | `tests/js/roads-*.test.mjs`, `tests/js/transit.test.mjs`, `ArchitectureTest`; alle sechs Völker bei Tag und Nacht, Nahansicht und Orbit mit nicht eingecheckten Playwright-Skripten begutachtet |
 | Städtenamen erzeugt und änderbar, Planet umbenennen | Getestet | `TownNamesTest`, `ApiTest::testRenamePlanetAndTowns`, E2E |
 | Landschaft und Städte in 3D: Geländerelief, Natur je Planetentyp, Wohnhäuser je Volk, Straßen, Wasserstädte, Anpassung an die Umgebung, Nahansicht aller Städte | Getestet (Geometrie, Verteilung, Planetentypen); Optik und Navigation: Implementiert | `tests/js/terrain.test.mjs`, E2E; acht Ansichten und die Navigation mit nicht eingecheckten Playwright-Skripten geprüft |
 | Kolonieviertel: 3D-Gebäude je Stufe und Volk, Baustellen, Verkehr, Nahansicht, Gebäudekarten | Getestet (Geometrie, Bebauungsplan, Straßennetz, Verkehrsmenge, Nahansicht); Optik: Implementiert | `tests/js/colony.test.mjs`, `ArchitectureTest`, E2E; alle sechs Völker mit einem nicht eingecheckten Playwright-Skript begutachtet |

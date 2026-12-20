@@ -113,5 +113,8 @@ Städtenamen entstehen aus Planeten-Seed und Volk; die Datenbank enthält nur Um
 ## D-038 Städte richten sich nach gebauten Werken
 Wohnblöcke halten nur bebaute Plätze frei und rücken beim Bau eines neuen Gebäudetyps. **Warum:** Reservierte, leere Plätze ließen junge Hauptstädte wie reine Industriegelände aussehen. **Folge:** Beim ersten Bau eines Gebäudetyps plant der Browser die Stadt neu.
 
+## D-039 Verkehrssysteme wechseln mit der Entwicklung
+Jedes Volk hat ein eigenes Verkehrssystem (`architecture.transit`), das ab `transit_from` gilt; davor fahren alle auf Straßen. Nur Nexus nutzt sein System von Anfang an. **Warum:** Die meisten Völker sind menschenähnlich und durchlaufen ähnliche Entwicklungsstufen; Nexus ist kein solches Volk. Das System ist reine Darstellung und auf dasselbe Wegenetz gelegt, damit Planung, Tests und Verkehr für alle gleich bleiben. **Folge:** Beim Stufenwechsel ändert sich das Aussehen der Wege beim nächsten Neuaufbau der Ansicht.
+
 ## D-035 Verkehr zeigt Ausbaustufen, nicht Wirtschaft
 Die Zahl der Fahrzeuge folgt fest aus den Gebäudestufen und hat keinen Einfluss auf Produktion oder Transport. **Warum:** Jeder Ausbau soll spürbar mehr Leben bringen. Eine echte Simulation einzelner Fahrzeuge widerspräche der ereignisbasierten Simulation.

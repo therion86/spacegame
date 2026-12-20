@@ -6,6 +6,7 @@
 // alles im Vertex-Shader über die Zeit.
 import * as THREE from 'three';
 import { buildingModel, scaffoldModel, craneModel, vehicleModel, trafficUnits, padHeight, hash01, hashText, rgb } from './colonyKit.js';
+import { addTransit, meshData, hoverOf, transitStyle, stageOf } from './colonyTransit.js';
 import { districtSites, roadTree, frameAt, angle, SITE_SCALE as S } from './colonyLayout.js';
 
 const GROW_SECONDS = 1.8;  // Dauer der Aufbauanimation nach einem Ausbau
@@ -38,15 +39,15 @@ void main(){
     float far = smoothstep(0.35, 0.9, aa);
     win = mix(win, 0.42, far); on = mix(on, 0.58, far);
     base *= mix(1.0, 0.42, win);
-    emit = cWindow * win * on * mix(1.15, 0.08, day);
+    emit = cWindow * win * on * mix(1.9, 0.08, day);
   } else if (kind == 1.0) {
-    emit = vCol * mix(1.25, 0.6, day);
+    emit = vCol * mix(2.2, 0.6, day);
     base *= 0.4;
   } else if (kind == 3.0) {
     emit = vCol * (0.25 + 1.6 * smoothstep(0.55, 0.9, sin(uTime * 3.2 + vUp.x * 900.0)));
   }
   vec3 color = base * uSunColor * (0.035 + 0.24 * day + 0.95 * diff) * foot + emit;
-  color += base * cWindow * 0.07 * (1.0 - day);          // Streulicht der nächtlichen Beleuchtung
+  color += base * cWindow * 0.12 * (1.0 - day);          // Streulicht der nächtlichen Beleuchtung
   color = color / (1.0 + color * 0.18);
   gl_FragColor = vec4(pow(max(color, 0.0), vec3(1.0 / 1.9)), 1.0);
 }
@@ -107,7 +108,7 @@ const TRAFFIC_VERT = /* glsl */`
 attribute vec3 aCol, iA, iB;
 attribute vec2 aGlow;
 attribute vec4 iM;
-uniform float uTime, uSize;
+uniform float uTime, uSize, uHover;
 ${VARY}
 vec3 path(float t){
   float u = fract(iM.y + t * iM.z);
@@ -116,7 +117,7 @@ vec3 path(float t){
     float s = u < 0.5 ? u * 2.0 : 2.0 - u * 2.0;
     vec3 p = normalize(mix(iA, iB, s));
     vec3 side = normalize(cross(iB - iA, p)) * (u < 0.5 ? 1.0 : -1.0);
-    return p * ${(ROAD_LIFT + 0.0001).toFixed(5)} + side * iM.w;
+    return p * (mix(length(iA), length(iB), s) + uHover) + side * iM.w;
   }
   if (iM.x < 1.5) {                                   // Werksgelände: Runde um das Gebäude
     float a = u * 6.2831853;
@@ -195,25 +196,23 @@ function place(out, kit, site, born) {
   }
 }
 
-/** Straße als Band auf der Kugel mit Laternen an beiden Seiten. */
-function road(out, a, b, style) {
-  const col = rgb(style.road), lamp = rgb(style.light), SEG = 10;
-  const at = (s) => new THREE.Vector3().lerpVectors(a, b, s).normalize();
-  const push = (v, n, c, glow) => {
-    out.position.push(v.x, v.y, v.z); out.normal.push(n.x, n.y, n.z); out.aCol.push(...c);
-    out.aBase.push(n.x * ROAD_LIFT, n.y * ROAD_LIFT, n.z * ROAD_LIFT); out.aGlow.push(glow, 1); out.uv.push(0, 0); out.aBorn.push(0);
-  };
-  const side = new THREE.Vector3().crossVectors(new THREE.Vector3().subVectors(b, a), at(0.5)).normalize();
-  const strip = (s0, s1, off, w, lift, c, glow) => {
-    const p0 = at(s0), p1 = at(s1);
-    const q = (p, o) => p.clone().multiplyScalar(lift).addScaledVector(side, o);
-    const v = [q(p0, off - w), q(p0, off + w), q(p1, off + w), q(p1, off - w)];
-    // Umlaufsinn so wählen, dass die Fläche nach außen zeigt
-    const up = new THREE.Vector3().subVectors(v[1], v[0]).cross(new THREE.Vector3().subVectors(v[2], v[0])).dot(p0) > 0;
-    for (const i of up ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) push(v[i], i < 2 ? p0 : p1, c, glow);
-  };
-  for (let i = 0; i < SEG; i++) strip(i / SEG, (i + 1) / SEG, 0, ROAD_WIDTH, ROAD_LIFT, col, 0);
-  for (let i = 1; i < 12; i++) for (const e of [-1, 1]) strip(i / 12 - 0.008, i / 12 + 0.008, e * ROAD_WIDTH, 0.00022, ROAD_LIFT + 0.0002, lamp, 1);
+/** Höhe der Werksstraße an einem Platz: an Land auf dem Boden, im Wasser auf Höhe der Plattform. */
+const roadLevel = (site) => (site.water ? 1 + padHeight(true) * S * RISE + 0.0002 : ROAD_LIFT);
+
+/** Werksstraße zwischen zwei Plätzen im Verkehrssystem des Volkes. */
+function road(out, from, to, style) {
+  const SEG = 10, [a, b] = [from, to].map((s) => new THREE.Vector3(...s.p).multiplyScalar(roadLevel(s))), way = { left: [], right: [], lit: true };
+  const side = new THREE.Vector3().crossVectors(new THREE.Vector3().subVectors(b, a), a).normalize();
+  for (let i = 0; i <= SEG; i++) {
+    const s = i / SEG, p = new THREE.Vector3().lerpVectors(a, b, s).normalize().multiplyScalar(a.length() * (1 - s) + b.length() * s);
+    way.left.push(p.clone().addScaledVector(side, ROAD_WIDTH).toArray()); way.right.push(p.clone().addScaledVector(side, -ROAD_WIDTH).toArray());
+  }
+  const data = addTransit(meshData(), way, style), n = data.position.length / 3;
+  for (const k of ['position', 'normal', 'aCol', 'aGlow']) for (const x of data[k]) out[k].push(x);
+  for (let i = 0; i < n; i++) {
+    const p = data.position.slice(i * 3, i * 3 + 3), l = Math.hypot(...p);
+    out.aBase.push(p[0] / l * ROAD_LIFT, p[1] / l * ROAD_LIFT, p[2] / l * ROAD_LIFT); out.uv.push(0, 0); out.aBorn.push(0);
+  }
 }
 
 const geometryFrom = (out, sizes) => {
@@ -244,7 +243,8 @@ export function buildingMaterial(shared, style, grow = { value: 1 }) {
  *   defs: alle Gebäudetypen in Definitionsreihenfolge, style: `architecture` der Spezies
  * @returns {null|object} null, wenn der Himmelskörper keine Oberfläche hat
  */
-export function buildDistrict(dna, shared, { defs, style, shadows = true }) {
+export function buildDistrict(dna, shared, { defs, style: full, shadows = true }) {
+  const style = transitStyle(full, stageOf(shared.uDev?.value ?? 1));
   const sites = districtSites(dna, defs);
   if (!Object.keys(sites).length) return null;
   for (const s of Object.values(sites)) s.frame = frameAt(s.p);
@@ -258,13 +258,14 @@ export function buildDistrict(dna, shared, { defs, style, shadows = true }) {
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
     blending: THREE.CustomBlending, blendEquation: THREE.MinEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
   });
-  const trafficMat = new THREE.ShaderMaterial({ vertexShader: TRAFFIC_VERT, fragmentShader: LIGHT, uniforms: { ...mat.uniforms, uSize } });
+  const trafficMat = new THREE.ShaderMaterial({ vertexShader: TRAFFIC_VERT, fragmentShader: LIGHT, uniforms: { ...mat.uniforms, uSize, uHover: { value: hoverOf(style) } } });
   const smokeMat = new THREE.ShaderMaterial({
     vertexShader: SMOKE_VERT, fragmentShader: SMOKE_FRAG, transparent: true, depthWrite: false,
     uniforms: { uSun: shared.uSun, uTime: shared.uTime, uPx, cSmoke: { value: new THREE.Vector3(...rgb(style.smoke || '#8a8f98')) } },
   });
   const vehicle = kitGeometry(vehicleModel(style));
   const craneGeo = kitGeometry(craneModel(style));
+  let pairs = [];      // Werksstraßen: Endpunkte
   let parts = [];      // austauschbare Objekte der aktuellen Ausbaustufe
   let cranes = [];
   let levels = null, work = {}, growStart = null, units = 0, shown = new Set(), view = { center: defaultCenter, radius: S };
@@ -317,7 +318,8 @@ export function buildDistrict(dna, shared, { defs, style, shadows = true }) {
       }
     }
     const parent = roadTree(sites, [...shown]);
-    for (const [id, p] of Object.entries(parent)) if (p) road(out, new THREE.Vector3(...sites[id].p), new THREE.Vector3(...sites[p].p), style);
+    pairs = Object.entries(parent).filter(([, p]) => p).map(([id, p]) => [sites[id].p, sites[p].p]);
+    for (const [id, p] of Object.entries(parent)) if (p) road(out, sites[id], sites[p], style);
     if (out.position.length) {
       const geo = geometryFrom(out, SIZES);
       add(new THREE.Mesh(geo, mat));
@@ -352,7 +354,7 @@ export function buildDistrict(dna, shared, { defs, style, shadows = true }) {
         if (kind === 0 && !edges.length) kind = 1;
         if (kind === 0) {
           const e = edges[Math.floor(r(1) * edges.length)];
-          from = sites[e[0]].p; to = sites[e[1]].p; speed = 0.028 + r(2) * 0.03; w = ROAD_WIDTH * 0.45;
+          [from, to] = e.map((x) => sites[x].p.map((v) => v * roadLevel(sites[x]))); speed = 0.028 + r(2) * 0.03; w = ROAD_WIDTH * 0.45;
         } else if (kind === 1) {
           const radius = [0.45, 0.65, 0.83, 1.0][Math.floor(r(1) * 4)] * S;
           to = [0, 1, 2].map((k) => s.p[k] + s.frame.x[k] * radius); speed = (0.02 + r(2) * 0.04) * (r(3) < 0.5 ? -1 : 1); w = (padHeight(s.water) + 0.003) * S * RISE;
@@ -380,8 +382,9 @@ export function buildDistrict(dna, shared, { defs, style, shadows = true }) {
     group, sites, set,
     /** Gebäudetypen mit Gebäude oder Baustelle. */
     get shown() { return shown; },
-    /** Mittelpunkte der bebauten Plätze. */
-    get builtSites() { return [...shown].map((id) => sites[id].p); },
+    /** Bebaute Plätze und die Straßen zwischen ihnen. */
+    get builtSites() { return [...shown].map((id) => sites[id]); },
+    get siteRoads() { return pairs; },
     /** Bebautes Gebiet: Mittelpunkt (Planetenkoordinaten) und Winkelradius. */
     get view() { return view; },
     /** Anzahl der Fahrzeuge, Drohnen und Shuttles. */
