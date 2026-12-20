@@ -2,6 +2,20 @@
 
 Alle nennenswerten Änderungen. Format angelehnt an „Keep a Changelog“, Versionierung nach SemVer.
 
+## [0.8.0] – 2026-12-20
+
+### Hinzugefügt
+- **Landschaft in 3D:** Bewohnte Planeten haben echtes Geländerelief mit Bergen, Tälern, Stränden und Kratern statt einer glatten, bemalten Kugel. Rund um die Städte wachsen oder liegen Modelle passend zum Planetentyp: Laub- und Nadelwald, Kakteen, Eiszacken, Basaltsäulen und glühende Schlote, Riesenpilze, Kristalle, Geröll.
+- **Städte in 3D:** Jede gegründete Stadt besteht aus einzelnen Häusern im Baustil des Volkes, in Blöcken mit Straßen. Sie wächst mit der Entwicklungsstufe; lebensfeindliche Welten haben Wohnkuppeln, Seestädte stehen auf Plattformen.
+- **Alle Städte anfliegen:** Die Nahansicht erreicht jede Stadt über einen Umschalter, per Klick oder mit dem Mausrad über der Stadt. Rechte Maustaste oder Umschalt + Ziehen verschiebt den Blick frei.
+- Fremde besiedelte Planeten zeigen in der Systemansicht ebenfalls 3D-Städte und lassen sich mit dem Mausrad heranholen. Einzelne Koloniegebäude bleiben dort verborgen.
+
+### Geändert
+- In der Planetenansicht sind Städte nicht mehr als Flächen und Leuchtpunkte aufgemalt. Nachts leuchten nur noch Fenster, Laternen und Fahrzeuge. Kleine Vorschaubilder und das Hauptmenü behalten die gemalte Darstellung.
+
+### Behoben
+- Gestrichelte Kante entlang der Küsten in der Nahansicht.
+
 ## [0.7.0] – 2026-12-20
 
 ### Hinzugefügt

@@ -104,5 +104,8 @@ Die Gebäude der eigenen Kolonie stehen als 3D-Modelle in einem Viertel um die H
 ## D-034 Architektur als Daten, Formen als Code
 Farben, Bauform und Fahrzeug stehen je Spezies in `config/species` und werden beim Laden geprüft (`Species\Architecture`). Die Geometrie der sechs Bauformen liegt in `colonyKit.js`. **Warum:** So bleibt die Gestaltung eines Volkes ohne Codeänderung anpassbar, ohne eine eigene Beschreibungssprache für 3D-Formen einzuführen. Tests halten die Listen von Server und Client zusammen.
 
+## D-036 Gelände und Städte als Modelle
+Die Planetenansicht bewohnter Welten ersetzt die glatte Kugel durch ein Geländemodell und die gemalten Städte durch Häuser. **Warum:** 3D-Gebäude auf einer bemalten Kugel wirkten wie auf eine Landkarte gestellt. **Folge:** Damit gilt D-033 auch für Städte; Höhen sind wie die Gebäude überhöht. Das Gelände wird im Browser aus derselben Rauschfunktion wie der Shader berechnet, Server und `generator_version` bleiben unverändert. Vorschaubilder und Hauptmenü behalten die gemalten Städte (`uPaint`), weil Häuser dort kleiner als ein Bildpunkt wären.
+
 ## D-035 Verkehr zeigt Ausbaustufen, nicht Wirtschaft
 Die Zahl der Fahrzeuge folgt fest aus den Gebäudestufen und hat keinen Einfluss auf Produktion oder Transport. **Warum:** Jeder Ausbau soll spürbar mehr Leben bringen. Eine echte Simulation einzelner Fahrzeuge widerspräche der ereignisbasierten Simulation.

@@ -72,7 +72,14 @@ varying vec3 vWorldPos;
 varying vec3 vNormalW;
 varying vec3 vSunObj;
 uniform vec3 uSun;
+#ifdef RELIEF
+attribute vec3 aLand;   // Geländemodell: Höhe 0..1, Steigung, Stadtdichte
+varying vec3 vLand;
+#endif
 void main(){
+#ifdef RELIEF
+  vLand = aLand;
+#endif
   vObj = position;
   vSunObj = vec3(dot(modelMatrix[0].xyz, uSun), dot(modelMatrix[1].xyz, uSun), dot(modelMatrix[2].xyz, uSun));
   vec4 wp = modelMatrix * vec4(position,1.0);
@@ -102,12 +109,16 @@ uniform float uDomes;         // 1 = lebensfeindlich → Kuppelstädte
 uniform float uArid;          // 1 = Solarparks statt Felder
 uniform float uIceWorld;      // 1 = Eis ist bebaubar
 uniform float uStyle;         // Siedlungsstil: 0 = Standard, 1 = realistisch (Terraner)
+uniform float uPaint;         // 1 = Städte und Lichter aufmalen (Vorschaubilder), 0 = Städte stehen als 3D-Modelle
 uniform vec3 uSun, uSunColor;
 uniform float uPollution;
 varying vec3 vObj;
 varying vec3 vWorldPos;
 varying vec3 vNormalW;
 varying vec3 vSunObj;
+#ifdef RELIEF
+varying vec3 vLand;
+#endif
 ${NOISE}
 
 // Zellmuster (Abstand zum nächsten Zellpunkt) für Kuppeln
@@ -176,7 +187,11 @@ void main(){
   vec3 N = normalize(vNormalW);
   vec3 V = normalize(cameraPosition - vWorldPos);
   vec3 L = normalize(uSun);
+  #ifdef RELIEF
+  float NdL = dot(normalize(vWorldPos), L);   // Tag und Nacht nach Lage auf der Kugel, nicht nach Hangneigung
+  #else
   float NdL = dot(N, L);
+  #endif
 
   vec3 albedo;
   float h = 0.0;          // Höhenfeld für Bump-Mapping
@@ -233,11 +248,17 @@ void main(){
       bump = 0.0;
     } else {
       float t = clamp((h - uSea) / max(0.05, 1.0 - uSea) * 1.6, 0.0, 1.0);
+#ifdef RELIEF
+      // Höhen werden felsig, steile Hänge zeigen Gestein
+      t = clamp(t + vLand.x * 0.45, 0.0, 1.0);
+      albedo = mix(ramp(t), mix(cHigh, cMid, 0.35), smoothstep(0.3, 0.75, vLand.y + snoise(p * 60.0) * 0.12) * 0.8);
+#else
       albedo = ramp(t);
+#endif
       // Feuchte Regionen grüner/dunkler, trockene heller
       albedo = mix(albedo, albedo * vec3(0.85, 1.0, 0.85), smoothstep(0.1, 0.5, moisture) * 0.35 * (1.0 - t));
       albedo = mix(albedo, albedo * vec3(1.15, 1.05, 0.9), smoothstep(-0.1, -0.5, moisture) * 0.3);
-      bump = h;
+      bump = h - uSea;   // an der Küste 0 wie das Wasser, sonst entstünde eine gestrichelte Kante
     }
     if (uMode == 2) {
       // Krater: Ringstrukturen aus Rausch-Schwellen
@@ -246,12 +267,17 @@ void main(){
       float crater = smoothstep(0.55, 0.6, c1) - smoothstep(0.62, 0.7, c1) * 0.6;
       crater += (smoothstep(0.6, 0.64, c2) - smoothstep(0.66, 0.74, c2) * 0.7) * 0.6;
       albedo *= 1.0 + crater * 0.35 * uCraters;
-      bump += crater * 0.2 * uCraters;
+      #ifndef RELIEF
+      bump += crater * 0.2 * uCraters;   // im Geländemodell sind die Krater echte Geometrie
+      #endif
     }
     // Polkappen & Höhenschnee
     float iceEdge = 1.0 - uIce * 0.85 + fbm(p * 6.0 + uOffset, 3, 0.5) * 0.08;
     float ice = smoothstep(iceEdge, iceEdge + 0.04, lat) * step(0.001, uIce);
     float snow = smoothstep(0.85, 0.95, (h - uSea) * 1.6) * step(uTemp, 290.0);
+#ifdef RELIEF
+    snow = max(snow, smoothstep(0.62, 0.8, vLand.x + snoise(p * 45.0) * 0.06) * step(uTemp, 290.0) * step(200.0, uTemp));
+#endif
     albedo = mix(albedo, vec3(0.93, 0.96, 1.0), max(ice, snow * 0.8));
     water *= 1.0 - ice;
     // Lava in Spalten und Senken
@@ -268,7 +294,28 @@ void main(){
     albedo = mix(albedo, albedo * vec3(0.78, 0.74, 0.66), uPollution);
 
     // Besiedlung: Städte wachsen um ihre Gründungsorte, späte Stufen überziehen das Land
-    if (uInhabited > 0.5) {
+    if (uInhabited > 0.5 && uPaint < 0.5) {
+      // Städte sind Modelle (colonyLand.js): Der Boden zeigt nur befestigten Grund und Felder
+      float altG = clamp((h - max(uSea, -0.45)) / max(0.05, 1.0 - max(uSea, -0.45)) * 1.6, 0.0, 1.0);
+      float ground = (1.0 - water) * (1.0 - ice) * (1.0 - smoothstep(0.0, 0.1, emissive)), farmland = 0.0, paved = 0.0;
+      for (int i = 0; i < 8; i++) {
+        vec4 s = uSettle[i];
+        if (uDev < s.w) continue;
+        float r = (0.03 + 0.19 * clamp((uDev - s.w) / 0.45, 0.0, 1.0)) * (i == 0 ? 1.3 : 1.0);
+        farmland = max(farmland, smoothstep(r * 3.4, r, length(p - s.xyz)));
+      }
+      #ifdef RELIEF
+      paved = vLand.z * ground;
+      ground *= smoothstep(0.4, 0.15, vLand.x) * smoothstep(0.5, 0.25, vLand.y);
+      #endif
+      albedo = mix(albedo, mix(albedo, vec3(0.3, 0.29, 0.27), 0.6), paved * (0.6 + 0.4 * snoise(p * 90.0 + uOffset)));
+      if (uArid < 0.5 && uDomes < 0.5) {
+        vec3 ch = hash33(floor(p * 170.0 + uOffset + snoise(p * 18.0 + uOffset) * 0.6) + 3.7);
+        vec3 crop = ch.x < 0.38 ? vec3(0.3, 0.4, 0.16) : (ch.x < 0.66 ? vec3(0.56, 0.5, 0.27) : (ch.x < 0.84 ? vec3(0.43, 0.36, 0.23) : vec3(0.22, 0.32, 0.14)));
+        float warm = step(235.0, uTemp) * step(uTemp, 330.0);
+        albedo = mix(albedo, crop * (0.82 + ch.y * 0.3), farmland * (1.0 - paved) * ground * warm * smoothstep(0.5, 0.1, altG) * step(0.22, ch.z) * smoothstep(0.04, 0.2, uDev) * 0.5);
+      }
+    } else if (uInhabited > 0.5) {
       // Höhe über Grund: ohne Meer (Meeresspiegel −1) zählt ein Normalniveau, sonst wären ganze Welten „Gipfel“
       float base = max(uSea, -0.45);
       float altT = clamp((h - base) / max(0.05, 1.0 - base) * 1.6, 0.0, 1.0);
@@ -448,10 +495,16 @@ void main(){
 
   // ---------------- Beleuchtung
   float diff = max(dot(Nb, L), 0.0);
+  #ifdef RELIEF
+  diff *= smoothstep(-0.08, 0.1, NdL);        // die Nachtseite liegt im Planetenschatten
+  #endif
   float wrap = clamp((NdL + 0.12) / 1.12, 0.0, 1.0);
   float lit = mix(diff, wrap, 0.25 * uAtm);
   vec3 color = albedo * uSunColor * lit;
   color += albedo * 0.018; // Restlicht
+  #ifdef RELIEF
+  color += albedo * vec3(0.03, 0.04, 0.062) * (0.6 + 0.4 * dot(Nb, normalize(vWorldPos))) * (1.0 - smoothstep(-0.12, 0.2, NdL)); // Mondlicht
+  #endif
 
   // Ozeanreflexion (Blinn-Phong) + Fresnel
   if (water > 0.5) {

@@ -15,7 +15,7 @@ const VEHICLE = 0.0021;     // Fahrzeuglänge
 const RISE = 1.25;         // Überhöhung, damit Gebäude auch aus dem Orbit Kontur haben
 const PUFFS = 5;           // Rauchballen je Quelle
 
-const LIGHT = /* glsl */`
+export const LIGHT = /* glsl */`
 uniform vec3 uSun, uSunColor, cWindow;
 uniform float uTime;
 varying vec3 vCol, vN, vUp;
@@ -52,7 +52,7 @@ void main(){
 }
 `;
 
-const VARY = /* glsl */`
+export const VARY = /* glsl */`
 varying vec3 vCol, vN, vUp;
 varying vec2 vGlow, vWin;
 `;

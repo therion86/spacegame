@@ -6,6 +6,7 @@ import { PLANET_VERT, PLANET_FRAG, CLOUD_FRAG, ATMO_VERT, ATMO_FRAG, RING_VERT, 
 import { graphics } from '../core/settings.js';
 import { settlementsFor, habitatFor, devFraction, MAX_SETTLEMENTS } from './settlements.js';
 import { buildDistrict, buildingMaterial, kitGeometry } from './colonyDistrict.js';
+import { buildLand } from './colonyLand.js';
 import { buildingModel } from './colonyKit.js';
 import { frameAt, SITE_SCALE } from './colonyLayout.js';
 
@@ -39,7 +40,8 @@ function spinPhase(dna) {
  * opts.satellites / opts.aircraft: Stufen der Satellitentechnik und Flugkontrolle des Besitzers
  *   (Feld `orbital` der API: satellites, air_traffic). opts.static: Standbild ohne Flugverkehr.
  * opts.colony: Kolonieviertel mit einzelnen Gebäuden { defs, architecture, levels, construction },
- *   siehe colonyDistrict.js. Nur für eigene Kolonien; fremde Ausbaustufen kennt der Client nicht.
+ *   siehe colonyDistrict.js. Ohne `levels` (fremde Kolonien, deren Ausbau der Client nicht kennt) entstehen nur
+ *   Gelände und Wohnstädte nach dem Entwicklungswert.
  */
 export function buildPlanetGroup(dna, opts = {}) {
   const v = dna.visual || {};
@@ -76,6 +78,7 @@ export function buildPlanetGroup(dna, opts = {}) {
     uArid: { value: habitatFor(dna).arid },
     uIceWorld: { value: habitatFor(dna).iceWorld },
     uStyle: { value: styleValue(opts.style) },
+    uPaint: { value: 1 },
     uTemp: { value: dna.temperature ?? 280 },
     uTime: { value: 0 },
     uSun: { value: SUN_DIR.clone() },
@@ -144,11 +147,18 @@ export function buildPlanetGroup(dna, opts = {}) {
   if (air) surface.add(air.group);
 
   // Kolonieviertel: einzelne Gebäude, Straßen und Verkehr rund um die Hauptstadt
-  const district = inhabited && !opts.static && opts.colony?.architecture
+  const district = inhabited && !opts.static && opts.colony?.architecture && opts.colony.levels
     ? buildDistrict(dna, uniforms, { defs: opts.colony.defs, style: opts.colony.architecture, shadows: graphics().quality !== 'low' }) : null;
   if (district) {
-    district.set(opts.colony.levels || {}, opts.colony.construction || {});
+    district.set(opts.colony.levels, opts.colony.construction || {});
     surface.add(district.group);
+  }
+  // Umland dazu: Geländerelief, Bewuchs und Wohnstadt, damit die Gebäude nicht auf einer glatten Kugel stehen
+  const land = inhabited && !opts.static && opts.colony?.architecture ? buildLand(dna, uniforms, { defs: opts.colony.defs, style: opts.colony.architecture, quality: graphics().quality, octaves: q.oct, filled: !district }) : null;
+  if (land) {
+    surface.add(land.group);
+    surface.material.visible = false;
+    uniforms.uPaint.value = 0;       // Städte stehen als Modelle da, nichts mehr aufmalen
   }
 
   // Achsneigung
@@ -160,7 +170,7 @@ export function buildPlanetGroup(dna, opts = {}) {
   const capital = inhabited ? settlementsFor(dna)[0] || null : null;
   const tmp = { cap: new THREE.Vector3(), axis: new THREE.Vector3(), sun: new THREE.Vector3(), a: new THREE.Vector3(), b: new THREE.Vector3() };
   return {
-    group, surface, clouds, atmo, ring, uniforms, capital, district,
+    group, surface, clouds, atmo, ring, uniforms, capital, district, land,
     extent: orbit?.extent ?? 1.06,
     /** Rotationsperiode in Weltzeit-Millisekunden. */
     periodMs: Math.max(1, dna.rotation_hours || 24) * 3_600_000,
@@ -168,9 +178,10 @@ export function buildPlanetGroup(dna, opts = {}) {
     /**
      * @param {number} t Sekunden seit Start (Wolkendrift, Satelliten)
      * @param {number|undefined} spin Rotationswinkel (Echtzeitmodus); ohne Angabe Zeitraffer
-     * @param {number} focus 0 = Blick aus dem Orbit, 1 = Nahansicht des Kolonieviertels
+     * @param {number} focus 0 = Blick aus dem Orbit, 1 = Nahansicht einer Stadt
+     * @param {number[]} center betrachtete Stadt (dort lichten sich die Wolken)
      */
-    update(t, spin, focus = 0) {
+    update(t, spin, focus = 0, center = capital) {
       uniforms.uTime.value = t;
       const angle = spin ?? t * rotSpeed;
       surface.rotation.y = angle;
@@ -178,8 +189,8 @@ export function buildPlanetGroup(dna, opts = {}) {
         clouds.rotation.y = spin === undefined ? t * rotSpeed * 1.25 : angle + t * 0.004;
         clouds.material.uniforms.uTime.value = t;
         // Über dem Kolonieviertel lichtet sich die Wolkendecke, in der Nahansicht vollständig
-        if (district) {
-          const c = tmp.a.set(capital[0], capital[1], capital[2]).applyAxisAngle(tmp.axis.set(0, 1, 0), angle - clouds.rotation.y);
+        if (land) {
+          const c = tmp.a.set(center[0], center[1], center[2]).applyAxisAngle(tmp.axis.set(0, 1, 0), angle - clouds.rotation.y);
           clouds.material.uniforms.uClear.value.set(c.x, c.y, c.z, 0.7 + 0.3 * focus);
         }
       }
@@ -333,7 +344,7 @@ function buildAirTraffic(dna, uniforms, level) {
   if (!cities.length) return null;
   const rnd = seeded((dna.seed ?? 7) ^ 0xa1f7);
   const n = Math.min(MAX_FLIGHTS, Math.round(level * FLIGHTS_PER_LEVEL * (1 + 0.5 * (cities.length - 1))));
-  const ALT = 1.008, TRAIL = 10, TRAIL_RAD = 0.07;
+  const ALT = 1.03, TRAIL = 10, TRAIL_RAD = 0.07;
   const flights = [];
   for (let i = 0; i < n; i++) {
     // Hauptstadt als Drehkreuz bevorzugt
@@ -469,6 +480,9 @@ export class PlanetView {
     this.focusTarget = 0;
     this.focus = 0;
     this.near = { az: 1.1, el: 0.6, zoom: 1 };
+    // Betrachtete Stadt (Index in towns) und laufender Flug dorthin; center folgt auch dem freien Verschieben
+    this.town = 0;
+    this.spot = { center: new THREE.Vector3(0, 0, 1), radius: 0.17, flight: null };
     this.onFocus = null;
     this.resize();
     this._ro = new ResizeObserver(() => this.resize());
@@ -482,9 +496,15 @@ export class PlanetView {
   _bindControls() {
     const el = this.renderer.domElement;
     el.style.cursor = 'grab';
-    el.addEventListener('pointerdown', (e) => { this.drag = { x: e.clientX, y: e.clientY, rx: this.rot.x, ry: this.rot.y, az: this.near.az, el: this.near.el }; el.setPointerCapture(e.pointerId); el.style.cursor = 'grabbing'; });
+    el.addEventListener('contextmenu', (e) => { if (this.focusTarget) e.preventDefault(); });
+    el.addEventListener('pointerdown', (e) => { this.drag = { pan: e.button === 2 || e.shiftKey, px: e.clientX, py: e.clientY, x: e.clientX, y: e.clientY, rx: this.rot.x, ry: this.rot.y, az: this.near.az, el: this.near.el }; el.setPointerCapture(e.pointerId); el.style.cursor = 'grabbing'; });
     el.addEventListener('pointermove', (e) => {
       if (!this.drag) return;
+      if (this.focusTarget && this.drag.pan) {
+        this.panBy(e.clientX - this.drag.px, e.clientY - this.drag.py);
+        this.drag.px = e.clientX; this.drag.py = e.clientY;
+        return;
+      }
       if (this.focusTarget) {
         this.near.az = this.drag.az + (e.clientX - this.drag.x) * 0.005;
         this.near.el = Math.max(0.14, Math.min(1.45, this.drag.el + (e.clientY - this.drag.y) * 0.004));
@@ -504,7 +524,7 @@ export class PlanetView {
         else this.near.zoom = Math.max(0.3, Math.min(1.6, this.near.zoom * f));
         return;
       }
-      if (f < 1 && this.zoom <= 0.45 && this.planet?.district) { this.setFocus(true); return; }
+      if (f < 1 && this.zoom <= 0.45 && this.planet?.land) { this.setFocus(true, false, this.townAt(e.clientX, e.clientY, Infinity) ?? 0); return; }
       this.zoom = Math.max(0.45, Math.min(2.5, this.zoom * f));
     }, { passive: false });
   }
@@ -522,6 +542,9 @@ export class PlanetView {
       this.planet.dispose();
     }
     this.planet = buildPlanetGroup(dna, opts);
+    this.town = 0;
+    const home = this._townView(0);
+    if (home) Object.assign(this.spot, { center: new THREE.Vector3(...home.center), radius: home.radius, flight: null });
     this.pivot.add(this.planet.group);
     this.spinMode = opts.spin || graphics().rotation || 'real';
     this.clock = opts.clock || (() => Date.now());
@@ -547,9 +570,53 @@ export class PlanetView {
   /** Aktualisiert Ausbaustufen und Baustellen des Kolonieviertels, ohne den Planeten neu zu bauen. */
   setColony(levels, construction = {}) { return this.planet?.district?.set(levels, construction) ?? false; }
 
-  /** Wechselt zwischen Orbit (false) und Nahansicht des Kolonieviertels (true). */
-  setFocus(on, instant = false) {
-    const next = on && this.planet?.district ? 1 : 0;
+  /** Städte des Planeten, die sich aus der Nähe ansehen lassen; die erste ist die Hauptstadt. */
+  get towns() { return this.planet?.land?.towns ?? []; }
+
+  /** Mitte und Ausdehnung einer Stadt; bei der eigenen Hauptstadt das bebaute Kolonieviertel. */
+  _townView(i) { return (i === 0 && this.planet.district?.view) || this.towns[i]; }
+
+  /** Fliegt in der Nahansicht zur Stadt i. */
+  setTown(i, instant = false) {
+    const v = this._townView(i);
+    if (!v) return;
+    this.town = i;
+    const to = new THREE.Vector3(...v.center), { center, radius } = this.spot;
+    if (instant) Object.assign(this.spot, { center: to, radius: v.radius, flight: null });
+    else this.spot.flight = { from: center.clone(), to, r0: radius, r1: v.radius, angle: center.angleTo(to), t: 0 };
+    this.onFocus?.(!!this.focusTarget);
+  }
+
+  /** Verschiebt den Blickpunkt der Nahansicht um Bildschirmpixel über die Oberfläche. */
+  panBy(dx, dy) {
+    const c = this.spot.center, f = frameAt(c.toArray()), { az } = this.near, k = (0.12 + this.spot.radius * 2) * this.near.zoom * 0.573 / Math.min(1, this.camera.aspect / 1.3) / this.container.clientHeight;
+    // Blickrichtung am Boden zeigt von der Kamera weg, rechts davon liegt die zweite Achse
+    const x = new THREE.Vector3(...f.x), z = new THREE.Vector3(...f.z);
+    const ahead = x.clone().multiplyScalar(-Math.cos(az)).addScaledVector(z, -Math.sin(az)), right = ahead.clone().cross(c);
+    this.spot.flight = null;
+    c.addScaledVector(right, -dx * k).addScaledVector(ahead, dy * k / Math.max(0.35, Math.sin(this.near.el))).normalize();
+  }
+
+  /** Index der sichtbaren Stadt nahe dem Mauszeiger (höchstens reach Pixel entfernt) oder null. */
+  townAt(clientX, clientY, reach = 0) {
+    const r = this.renderer.domElement.getBoundingClientRect(), p = new THREE.Vector3();
+    let best = null, bd = Infinity;
+    this.towns.forEach(({ center, radius }, i) => {
+      p.set(...center).applyMatrix4(this.planet.surface.matrixWorld);
+      const view = this.camera.position.clone().sub(p), dist = view.length();
+      if (p.dot(view) <= 0) return;                                  // Rückseite
+      const size = radius * this._pxPerUnit() / dist / this.renderer.getPixelRatio();
+      p.project(this.camera);
+      const px = Math.hypot(r.left + (p.x + 1) / 2 * r.width - clientX, r.top + (1 - p.y) / 2 * r.height - clientY);
+      if (px < Math.max(14, size, reach) && px < bd) { bd = px; best = i; }
+    });
+    return best;
+  }
+
+  /** Wechselt zwischen Orbit (false) und Nahansicht einer Stadt (true). */
+  setFocus(on, instant = false, town = this.town) {
+    const next = on && this.planet?.land ? 1 : 0;
+    if (next && !this.focusTarget) this.setTown(town, true);
     if (next === this.focusTarget) return;
     this.focusTarget = next;
     if (next) this.near.zoom = Math.min(1, this.near.zoom);
@@ -586,11 +653,11 @@ export class PlanetView {
     const pos = new THREE.Vector3(ox, 0, this.distance), look = new THREE.Vector3(ox, 0, 0), up = new THREE.Vector3(0, 1, 0);
     if (this.focus > 0) {
       const e = this.focus * this.focus * (3 - 2 * this.focus);
-      const { center, radius } = this.planet.district.view;
+      const center = this.spot.center.toArray(), { radius, flight } = this.spot;
       const c = this._toView(center).applyQuaternion(this.pivot.quaternion);
       const f = frameAt(center);
       const dir = (v) => new THREE.Vector3(...v).transformDirection(this.planet.surface.matrixWorld);
-      const { az, el, zoom } = this.near, dist = (0.12 + radius * 2.0) * zoom / Math.min(1, this.camera.aspect / 1.3);
+      const { az, el, zoom } = this.near, dist = ((0.12 + radius * 2.0) * zoom + (flight ? Math.sin(Math.PI * flight.t) * flight.angle * 0.7 : 0)) / Math.min(1, this.camera.aspect / 1.3);
       const near = c.clone().addScaledVector(c, Math.sin(el) * dist)
         .addScaledVector(dir(f.x), Math.cos(el) * Math.cos(az) * dist).addScaledVector(dir(f.z), Math.cos(el) * Math.sin(az) * dist);
       const r = THREE.MathUtils.lerp(pos.length(), near.length(), e);
@@ -599,9 +666,26 @@ export class PlanetView {
       look.lerp(c, e);
       up.lerp(c, e).normalize();
     }
+    if (this.focus > 0 && this.planet.land) {
+      // Nicht in Berge oder unter die Oberfläche tauchen
+      const min = 1.012 + this.planet.land.heightAt(this.planet.surface.worldToLocal(pos.clone()));
+      if (pos.length() < min) pos.setLength(min);
+    }
     this.camera.position.copy(pos);
     this.camera.up.copy(up);
     this.camera.lookAt(look);
+  }
+
+  /** Führt den Flug zur nächsten Stadt auf einem Großkreis fort. */
+  _fly(dt) {
+    const s = this.spot, f = s.flight;
+    if (!f) return;
+    f.t = Math.min(1, f.t + dt / (0.9 + f.angle * 0.8));
+    const e = f.t * f.t * (3 - 2 * f.t);
+    const turn = new THREE.Quaternion().setFromUnitVectors(f.from, f.to);
+    s.center.copy(f.from).applyQuaternion(new THREE.Quaternion().slerp(turn, e)).normalize();
+    s.radius = THREE.MathUtils.lerp(f.r0, f.r1, e);
+    if (f.t >= 1) s.flight = null;
   }
 
   /** Aktueller Rotationswinkel im Echtzeitmodus (undefined = Zeitraffer). */
@@ -655,7 +739,8 @@ export class PlanetView {
     if (this.planet) {
       // Die Sonne dreht mit: Ziehen ändert den Blickwinkel, nicht die Tageszeit.
       this.planet.uniforms.uSun.value.copy(SUN_DIR).applyQuaternion(this.pivot.quaternion);
-      this.planet.update(t, this._spin(), this.focus);
+      this._fly(dt);
+      this.planet.update(t, this._spin(), this.focus, this.planet.land ? this.spot.center.toArray() : undefined);
       this.pivot.updateMatrixWorld(true);
     }
     this._placeCamera();

@@ -331,6 +331,10 @@ table.data tr:hover td { background: rgba(92, 200, 232, 0.03); }
 .local-time { position: absolute; right: 22px; top: 22px; display: flex; align-items: center; gap: 8px; padding: 6px 12px;
   background: rgba(6, 10, 20, 0.55); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 999px; font-size: 0.84rem; pointer-events: none; }
 .view-switch { position: absolute; z-index: 2; right: 22px; bottom: 92px; background: rgba(4, 10, 20, 0.85); }
+.town-switch { position: absolute; z-index: 2; right: 22px; bottom: 130px; display: flex; align-items: center; gap: 4px; padding: 2px; font-size: 0.82rem;
+  background: rgba(4, 10, 20, 0.85); border: 1px solid var(--line); border-radius: 4px; }
+.town-switch span { min-width: 104px; text-align: center; }
+.town-switch button { background: none; border: 0; color: var(--accent); font-size: 1.15rem; line-height: 1; padding: 5px 10px; cursor: pointer; }
 .overview-stage::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.8s;
   background: linear-gradient(rgba(3, 8, 16, 0.85), transparent 26%, transparent 78%, rgba(3, 8, 16, 0.9)); }
 .overview-stage.near::after { opacity: 1; }

@@ -10,6 +10,25 @@ const mod289 = (x) => x - Math.floor(x * (1 / 289)) * 289;
 const permute = (x) => mod289(((x * 34) + 10) * x);
 const taylorInvSqrt = (r) => 1.79284291400159 - 0.85373472095314 * r;
 
+// Beitrag einer Simplexecke: Gradient aus dem Index j, Abstandsvektor (x, y, z)
+const N7 = Math.fround(0.142857142857);
+// Wie auf der GPU als float32: in doppelter Genauigkeit läge 0.142857142857 knapp unter 1/7,
+// floor(7·n_) ergäbe 0 und die Gradienten liefen aus dem Wertebereich.
+const NSX = N7 * 2, NSY = N7 * 0.5 - 1;
+function corner(pi, x, y, z) {
+  let m = 0.5 - (x * x + y * y + z * z);
+  if (m <= 0) return 0;
+  const j = pi - 49 * Math.floor(pi * N7 * N7);
+  const x_ = Math.floor(j * N7), y_ = Math.floor(j - 7 * x_);
+  let gx = x_ * NSX + NSY, gy = y_ * NSX + NSY;
+  const gz = 1 - Math.abs(gx) - Math.abs(gy);
+  if (gz <= 0) { gx -= Math.floor(gx) * 2 + 1; gy -= Math.floor(gy) * 2 + 1; }
+  const norm = taylorInvSqrt(gx * gx + gy * gy + gz * gz);
+  m *= m;
+  return m * m * norm * (gx * x + gy * y + gz * z);
+}
+
+// Ohne Zwischenfelder geschrieben: Das Gelände der Kolonie ruft diese Funktion einige hunderttausend Mal auf.
 export function snoise(vx, vy, vz) {
   const Cx = 1 / 6, Cy = 1 / 3;
   const s = (vx + vy + vz) * Cy;
@@ -20,53 +39,30 @@ export function snoise(vx, vy, vz) {
   const gx = x0 >= y0 ? 1 : 0, gy = y0 >= z0 ? 1 : 0, gz = z0 >= x0 ? 1 : 0;
   const lx = 1 - gx, ly = 1 - gy, lz = 1 - gz;
   // i1 = min(g.xyz, l.zxy); i2 = max(g.xyz, l.zxy)
-  const i1x = Math.min(gx, lz), i1y = Math.min(gy, lx), i1z = Math.min(gz, ly);
-  const i2x = Math.max(gx, lz), i2y = Math.max(gy, lx), i2z = Math.max(gz, ly);
-  const x1 = x0 - i1x + Cx, y1 = y0 - i1y + Cx, z1 = z0 - i1z + Cx;
-  const x2 = x0 - i2x + Cy, y2 = y0 - i2y + Cy, z2 = z0 - i2z + Cy;
-  const x3 = x0 - 0.5, y3 = y0 - 0.5, z3 = z0 - 0.5;
+  const i1x = gx & lz, i1y = gy & lx, i1z = gz & ly;
+  const i2x = gx | lz, i2y = gy | lx, i2z = gz | ly;
   ix = mod289(ix); iy = mod289(iy); iz = mod289(iz);
-  const pz = [iz, iz + i1z, iz + i2z, iz + 1].map(permute);
-  const py = [iy, iy + i1y, iy + i2y, iy + 1].map((v, k) => permute(pz[k] + v));
-  const p = [ix, ix + i1x, ix + i2x, ix + 1].map((v, k) => permute(py[k] + v));
-  // Wie auf der GPU als float32: in doppelter Genauigkeit läge 0.142857142857 knapp unter 1/7,
-  // floor(7·n_) ergäbe 0 und die Gradienten liefen aus dem Wertebereich.
-  const n_ = Math.fround(0.142857142857);
-  const nsx = n_ * 2 - 0, nsy = n_ * 0.5 - 1, nsz = n_ * 1 - 0; // ns = n_ * D.wyz - D.xzx
-  const xs = [], ys = [], hs = [];
-  for (let k = 0; k < 4; k++) {
-    const j = p[k] - 49 * Math.floor(p[k] * nsz * nsz);
-    const x_ = Math.floor(j * nsz);
-    const y_ = Math.floor(j - 7 * x_);
-    const x = x_ * nsx + nsy;
-    const y = y_ * nsx + nsy;
-    xs.push(x); ys.push(y); hs.push(1 - Math.abs(x) - Math.abs(y));
-  }
-  // b0 = (x.xy, y.xy), b1 = (x.zw, y.zw)
-  const b0 = [xs[0], xs[1], ys[0], ys[1]], b1 = [xs[2], xs[3], ys[2], ys[3]];
-  const s0 = b0.map((v) => Math.floor(v) * 2 + 1), s1 = b1.map((v) => Math.floor(v) * 2 + 1);
-  const sh = hs.map((v) => (v <= 0 ? -1 : 0));
-  // a0 = b0.xzyw + s0.xzyw * sh.xxyy ; a1 = b1.xzyw + s1.xzyw * sh.zzww
-  const a0 = [b0[0] + s0[0] * sh[0], b0[2] + s0[2] * sh[0], b0[1] + s0[1] * sh[1], b0[3] + s0[3] * sh[1]];
-  const a1 = [b1[0] + s1[0] * sh[2], b1[2] + s1[2] * sh[2], b1[1] + s1[1] * sh[3], b1[3] + s1[3] * sh[3]];
-  const g = [[a0[0], a0[1], hs[0]], [a0[2], a0[3], hs[1]], [a1[0], a1[1], hs[2]], [a1[2], a1[3], hs[3]]];
-  const xsAll = [[x0, y0, z0], [x1, y1, z1], [x2, y2, z2], [x3, y3, z3]];
-  let sum = 0;
-  for (let k = 0; k < 4; k++) {
-    const gk = g[k];
-    const norm = taylorInvSqrt(gk[0] * gk[0] + gk[1] * gk[1] + gk[2] * gk[2]);
-    const [px, py2, pz2] = xsAll[k];
-    let m = Math.max(0.5 - (px * px + py2 * py2 + pz2 * pz2), 0);
-    m *= m;
-    sum += m * m * (gk[0] * norm * px + gk[1] * norm * py2 + gk[2] * norm * pz2);
-  }
-  return 105 * sum;
+  return 105 * (
+    corner(permute(permute(permute(iz) + iy) + ix), x0, y0, z0)
+    + corner(permute(permute(permute(iz + i1z) + iy + i1y) + ix + i1x), x0 - i1x + Cx, y0 - i1y + Cx, z0 - i1z + Cx)
+    + corner(permute(permute(permute(iz + i2z) + iy + i2y) + ix + i2x), x0 - i2x + Cy, y0 - i2y + Cy, z0 - i2z + Cy)
+    + corner(permute(permute(permute(iz + 1) + iy + 1) + ix + 1), x0 - 0.5, y0 - 0.5, z0 - 0.5));
 }
 
 export function fbm(x, y, z, oct, rough) {
   let a = 0.5, f = 1, s = 0, n = 0;
   for (let i = 0; i < oct; i++) {
     s += a * snoise(x * f, y * f, z * f); n += a; a *= rough; f *= 2.03;
+  }
+  return s / n;
+}
+
+/** Gratrauschen 0 … 1 wie im Shader (ridged). */
+export function ridged(x, y, z, oct) {
+  let a = 0.5, f = 1, s = 0, n = 0;
+  for (let i = 0; i < oct; i++) {
+    const r = 1 - Math.abs(snoise(x * f, y * f, z * f));
+    s += a * r * r; n += a; a *= 0.5; f *= 2.1;
   }
   return s / n;
 }

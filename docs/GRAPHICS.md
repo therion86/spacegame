@@ -65,7 +65,23 @@ In Innenstädten (Stadtkerne an Land) und in dichten Plattformmitten stehen ab E
 - **Tag:** helle Glasdächer mit Schatten, die von der Sonne weg fallen. Die Schattenlänge folgt dem Sonnenstand (Kotangens der Sonnenhöhe, begrenzt) und wird zur Tag-Nacht-Grenze hin länger. Die Sonnenrichtung kommt als `vSunObj` (transponierte Modellrotation · `uSun`) aus dem Vertex-Shader.
 - **Nacht:** Fensterlicht und rot blinkende Flugwarnlichter auf den höchsten Türmen (`uTime`).
 
-Diese Hochhäuser bleiben eine Darstellung im Oberflächen-Shader: Maßstabsgetreue 3D-Türme wären aus dem Orbit nur Nadeln. Die Gebäude der Kolonie selbst stehen dagegen als überhöhte 3D-Modelle im Kolonieviertel (nächster Abschnitt, D-033). Kuppelwelten haben keine Hochhäuser.
+Diese gemalten Städte, Hochhäuser und Lichter zeigt der Shader nur noch mit `uPaint` = 1, also in Vorschaubildern und im Hauptmenü. In der Planetenansicht stehen Städte und Gebäude als überhöhte 3D-Modelle (nächste Abschnitte, D-033, D-036). Kuppelwelten haben keine Hochhäuser.
+
+### Landschaft und Städte
+
+Bewohnte Planeten bekommen in der Planetenansicht (`opts.colony.architecture`) ein Geländemodell, das die glatte Kugel ersetzt. `uPaint` = 0 schaltet dann die gemalten Städte ab; der Shader zeigt nur noch befestigten Grund und Felder.
+
+| Modul | Aufgabe |
+|---|---|
+| `render/colonyTerrain.js` | Reine Geometrie: Geländegitter (`buildTerrain`), gegründete Städte (`townsOf`), Verteilung von Häusern und Natur (`scatter`) |
+| `render/colonyLand.js` | Three.js: Gelände mit dem Planeten-Shader (`RELIEF`), instanzierte Modelle, Schatten |
+| `render/colonyKit.js` | `houseModel()` je Volk, `natureModel()` in den Farben des Planeten |
+
+- **Höhen:** dieselbe Rauschfunktion wie im Shader, damit Küsten passen, dazu Bergkämme und bei Ödland Krater. Höchstens 6,2 % des Radius. Unter Kolonieviertel und Städten ist das Gelände eben, Wasser bleibt flach.
+- **Natur je Planetentyp** (`floraFor`): Laub- und Nadelwald (nach Temperatur), Kakteen, Eiszacken, Basalt und Schlote, Pilze, Kristalle, Geröll. Wald wächst in Gruppen und endet an der Baumgrenze.
+- **Wohnstädte:** Häuserblöcke im Straßenraster um jede gegründete Siedlung, Zahl und Höhe nach `development.value`. Lebensfeindliche Welten haben Kuppeln (`habitat`), Seestädte stehen auf Plattformen.
+- **Nahansicht:** `PlanetView.towns`, `setTown(i)` (Flug auf dem Großkreis), `townAt()` (Stadt unter dem Mauszeiger), `panBy()` (rechte Maustaste oder Umschalt + Ziehen).
+- **Aufwand je Qualität:** `low` / `medium` / `high` mit 29 000 / 80 000 / 136 000 Geländepunkten; das zuletzt berechnete Gelände bleibt im Speicher.
 
 ### Kolonieviertel: Gebäude, Baustellen, Verkehr
 
@@ -85,7 +101,7 @@ Rund um die Hauptstadt der eigenen Kolonie steht jedes Gebäude als 3D-Modell. E
 - **Aktualisierung:** `PlanetView.setColony(levels, construction)` baut das Viertel nur bei geänderten Werten neu; gestiegene Stufen wachsen in 1,8 s aus dem Boden.
 - **Nahansicht:** `PlanetView.setFocus(true)` fährt die Kamera auf einem Bogen zum Viertel; Ziehen dreht und neigt, das Mausrad zoomt. `pick()` liefert das Gebäude unter dem Mauszeiger.
 - **Gebäudekarten:** `buildingImage()` rendert dasselbe Modell als Bild (nur im Arbeitsspeicher zwischengespeichert).
-- **Fremde Planeten** zeigen kein Viertel: Ihre Ausbaustufen sind dem Client nicht bekannt (Nebel des Krieges). Vorschaubilder lassen es ebenfalls weg.
+- **Fremde Planeten** zeigen Gelände und Wohnstädte, aber kein Viertel: Ihre Ausbaustufen sind dem Client nicht bekannt (Nebel des Krieges). Vorschaubilder lassen es ebenfalls weg.
 
 ### Tag und Nacht
 
@@ -114,7 +130,8 @@ Playwright rendert im Container mit SwiftShader (Software-WebGL): Hauptmenü-Pla
 - Sonnensystemansicht bei 12 Planeten und schmalem Fenster: Ringplaneten und Beschriftungen können sich überlappen.
 - Software-Rendering (ohne GPU) erzeugt Vorschaubilder spürbar langsamer.
 - Im Kolonieviertel fahren Fahrzeuge auf dem Gelände feste Kreise und können durch Anbauten fahren; zwischen den Plattformen laufen die Straßen gerade über Wasser und Küste.
-- Hochhäuser der Städte sind auch bei größter Zoomstufe nur wenige Pixel groß; in kleinen Vorschaubildern fallen sie nicht auf.
+- Wächst die Entwicklungsstufe, während die Übersicht offen ist, erscheinen neue Häuser erst beim nächsten Öffnen der Ansicht.
+- Überhöhte Berge sind aus dem Orbit am Planetenrand als Zacken zu sehen.
 - Flugzeuge sind Lichtpunkte und Linien, keine Modelle; nachts sind sie auch bei größter Zoomstufe nur wenige Pixel groß.
 - Die Autobahnen sind Rauschlinien ohne echtes Straßennetz. Der Nachtverkehr fließt deshalb nur näherungsweise in Straßenrichtung und kann in engen Kurven flimmern.
 - Der realistische Stil arbeitet mit Rauschen auf Planetenmaßstab; in starker Vergrößerung bleiben einzelne Orte unscharfe Lichtpunkte.

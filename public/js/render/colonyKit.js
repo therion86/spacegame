@@ -689,3 +689,84 @@ export function trafficUnits(level) {
   }
   return out;
 }
+
+// ------------------------------------------------------------ Umland: Wohnhäuser und Natur
+
+const HOUSE = {
+  house(k, f) { f.hall(k, 0, 0, 0.12, 0.09, 0.12); },
+  block(k, f) { f.mass(k, 0, 0, 0.1, 0.1, 0.24); },
+  tower(k, f) { f.mass(k, 0, 0, 0.1, 0.1, 0.6); },
+  habitat(k, f) { f.dome(k, 0, 0, 0.13, k.s.glass, GLOW.windows); },
+};
+export const HOUSES = Object.keys(HOUSE);
+
+/** Wohnhaus im Baustil des Volkes, gleicher Maßstab wie die Gebäude. Das Fundament reicht in den Hang. */
+export function houseModel(kind, style) {
+  const k = new Kit(style);
+  k.prism({ y: -0.35, rx: 0.145, h: 0.365, color: style.pad, roof: style.pad });
+  k.oy = 0.015;
+  HOUSE[kind](k, FORM[style.form] || FORM.block);
+  return k;
+}
+
+const NATURE = {
+  tree(k, c) {
+    k.prism({ n: 5, y: -0.2, rx: 0.07, h: 0.55, color: '#4a3622', cap: false });
+    k.prism({ n: 6, y: 0.25, rx: 0.28, h: 0.28, top: 1.5, color: c.leaf, cap: false });
+    k.prism({ n: 6, y: 0.53, rx: 0.42, h: 0.4, top: 0.45, lx: 0.05, color: c.leaf });
+  },
+  conifer(k, c) {
+    k.prism({ n: 4, y: -0.2, rx: 0.05, h: 0.4, color: '#3d2d1e', cap: false });
+    k.prism({ n: 6, y: 0.15, rx: 0.34, h: 0.55, top: 0.25, color: c.needle });
+    k.prism({ n: 6, y: 0.5, rx: 0.24, h: 0.65, top: 0, color: c.needle });
+  },
+  cactus(k, c) {
+    k.prism({ n: 6, y: -0.2, rx: 0.1, h: 1, top: 0.8, color: c.cactus });
+    k.prism({ n: 5, x: 0.2, y: 0.3, rx: 0.06, h: 0.35, color: c.cactus });
+    k.prism({ x: 0.12, y: 0.3, rx: 0.1, rz: 0.04, h: 0.08, color: c.cactus });
+  },
+  boulder(k, c) {
+    k.prism({ n: 6, y: -0.2, rx: 0.5, rz: 0.4, h: 0.5, top: 0.72, lx: 0.06, color: c.rock, cap: false });
+    k.prism({ n: 6, x: 0.06, y: 0.3, rx: 0.36, rz: 0.288, h: 0.2, top: 0.35, lz: 0.06, color: c.rock });
+  },
+  ice(k, c) {
+    for (const [x, z, r, h, l] of [[0, 0, 0.18, 1.1, 0.1], [0.24, 0.1, 0.12, 0.6, 0.22], [-0.16, 0.2, 0.12, 0.45, -0.2]]) k.prism({ n: 5, x, z, y: -0.2, rx: r, h: h + 0.2, top: 0, lx: l, color: c.ice });
+  },
+  basalt(k, c) {
+    for (const [x, z, h] of [[0, 0, 0.8], [0.25, 0.04, 0.5], [-0.12, 0.23, 0.6], [-0.16, -0.2, 0.35], [0.12, -0.22, 0.66]]) k.prism({ n: 6, x, z, y: -0.2, rx: 0.145, h: h + 0.2, color: c.rock });
+  },
+  vent(k, c) {
+    k.prism({ n: 9, y: -0.2, rx: 0.65, h: 0.65, top: 0.36, color: c.rock, cap: false });
+    k.prism({ n: 9, y: 0.43, rx: 0.235, h: 0.03, color: c.lava, glow: 1, roofGlow: 1 });
+  },
+  fungus(k, c) {
+    for (const [x, z, s] of [[0, 0, 1], [0.34, 0.12, 0.55]]) {
+      k.prism({ n: 5, x, z, y: -0.2, rx: 0.07 * s, h: 0.2 + 0.6 * s, color: c.stem, cap: false });
+      k.prism({ n: 8, x, z, y: 0.55 * s, rx: 0.36 * s, h: 0.24 * s, top: 0.3, color: c.cap });
+    }
+  },
+  shard(k, c) {
+    for (const [x, z, r, h, l] of [[0, 0, 0.16, 0.95, 0.12], [0.22, -0.1, 0.1, 0.55, 0.2], [-0.18, 0.12, 0.11, 0.6, -0.22]]) {
+      k.prism({ n: 6, x, z, y: -0.2, rx: r * 0.7, h: 0.2 + h * 0.6, top: 1.4, lx: l * 0.5, color: c.crystal, cap: false });
+      k.prism({ n: 6, x: x + l * 0.5, z, y: h * 0.6, rx: r * 0.98, h: h * 0.4, top: 0, lx: l * 0.5, color: c.glint });
+    }
+  },
+};
+export const NATURE_MODELS = Object.keys(NATURE);
+
+const mixHex = (a, b, t) => {
+  const n = (s, i) => parseInt(s.slice(1 + i * 2, 3 + i * 2), 16);
+  return `#${[0, 1, 2].map((i) => Math.round(n(a, i) * (1 - t) + n(b, i) * t).toString(16).padStart(2, '0')).join('')}`;
+};
+
+/** Naturmodell in den Farben des Planeten (`visual` der DNA), Höhe etwa 1. */
+export function natureModel(kind, visual = {}) {
+  const c = visual.colors || {}, low = c.low || '#546827', high = c.high || '#8a8278', peak = c.peak || '#e9edf1';
+  const k = new Kit({});
+  NATURE[kind](k, {
+    leaf: mixHex(low, '#3f7a2a', 0.55), needle: mixHex(low, '#1f4a2c', 0.65), cactus: mixHex(low, '#4f7a3a', 0.75), rock: mixHex(high, '#77726c', 0.25),
+    ice: '#bfe4f2', lava: visual.lava_color || '#ff5a1f', stem: mixHex(peak, '#d8d0b8', 0.5), cap: mixHex(high, visual.atmosphere_color || '#b8d040', 0.6),
+    crystal: high, glint: peak,
+  });
+  return k;
+}

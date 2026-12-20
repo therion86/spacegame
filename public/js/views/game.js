@@ -29,6 +29,8 @@ const stageName = (n) => state.meta.development_stages?.[n] || '';
 /** Stetiger Entwicklungswert einer Kolonie (1,0 … 8,0) für den Planetenrenderer. */
 const devValue = (c) => c?.development?.value ?? c?.development_stage ?? 0;
 /** Siedlungsstil einer Spezies (z. B. 'realistic' für Terraner). */
+/** Baustil eines Volkes für 3D-Städte; ohne `levels` zeigt der Planet nur Gelände und Wohnstädte. */
+const cityOf = (speciesId) => ({ defs: Object.values(state.meta.buildings), architecture: state.meta.species[speciesId]?.architecture });
 const styleOf = (speciesId) => state.meta?.species?.[speciesId]?.settlement_style;
 /** Sichtbare Infrastruktur (API-Feld `orbital`) → Optionen des Planetenrenderers. */
 const orbitOpts = (o) => ({ satellites: o?.satellites ?? 0, aircraft: o?.air_traffic ?? 0 });
@@ -397,14 +399,21 @@ export class GameScreen {
     const pv = new PlanetView(stage, { fill: 0.82 });
     const building = () => Object.fromEntries(this.queue.filter((o) => o.start_at <= serverNow() && o.finish_at > serverNow()).map((o) => [o.building_id, o.target_level]));
     pv.setPlanet(p, { development: devValue(c), style: styleOf(this.world.empire.species_id), ...orbitOpts(c.orbital), clock: serverNow, speed: this.world.speed, faceCapital: true,
-      colony: { defs: Object.values(state.meta.buildings), architecture: state.meta.species[this.world.empire.species_id]?.architecture, levels: c.levels, construction: building() } });
+      colony: { ...cityOf(this.world.empire.species_id), levels: c.levels, construction: building() } });
     pv.start();
     this.disposables.push(pv);
     // Wechsel Orbit ↔ Kolonieviertel (auch per Mausrad) und Gebäudename unter dem Mauszeiger
     const viewSwitch = h('div', { class: 'seg view-switch' });
+    const townSwitch = h('div', { class: 'town-switch', title: 'Ziehen dreht, rechte Maustaste oder Umschalt + Ziehen verschiebt', style: { display: 'none' } });
     const renderSwitch = (near) => {
       stage.classList.toggle('near', near);
       viewSwitch.replaceChildren(...[[false, 'Orbit'], [true, 'Kolonie']].map(([v, l]) => h('button', { class: v === near ? 'sel' : '', onclick: () => pv.setFocus(v) }, l)));
+      // Weitere Städte: blättern, anklicken oder mit dem Mausrad ansteuern
+      const n = pv.towns.length, go = (d) => () => pv.setTown((pv.town + d + n) % n);
+      townSwitch.style.display = near && n > 1 ? '' : 'none';
+      townSwitch.replaceChildren(h('button', { title: 'Vorherige Stadt', 'data-action': 'town-prev', onclick: go(-1) }, '‹'),
+        h('span', {}, pv.town === 0 ? `Hauptstadt · 1/${n}` : `Stadt ${pv.town + 1}/${n}`),
+        h('button', { title: 'Nächste Stadt', 'data-action': 'town-next', onclick: go(1) }, '›'));
     };
     const siteTip = h('div', { class: 'site-tip', style: { display: 'none' } });
     const canvas = pv.renderer.domElement;
@@ -412,7 +421,7 @@ export class GameScreen {
     const hover = (e) => {
       const id = pv.drag ? null : pv.pick(e.clientX, e.clientY);
       siteTip.style.display = id ? '' : 'none';
-      if (!pv.drag) canvas.style.cursor = id ? 'pointer' : 'grab';
+      if (!pv.drag) canvas.style.cursor = id || pv.townAt(e.clientX, e.clientY) !== null ? 'pointer' : 'grab';
       if (!id) return;
       const level = this.colony.levels[id] ?? 0, target = building()[id], r = stage.getBoundingClientRect();
       siteTip.replaceChildren(h('strong', {}, state.meta.buildings[id].name), h('span', { class: 'faint' }, level ? `Stufe ${level}` : 'Baustelle'), ...(target ? [h('span', { class: 'accent' }, `im Bau → ${target}`)] : []));
@@ -423,9 +432,13 @@ export class GameScreen {
     canvas.addEventListener('pointerleave', () => { siteTip.style.display = 'none'; });
     canvas.addEventListener('pointerdown', (e) => { pressed = [e.clientX, e.clientY]; });
     canvas.addEventListener('click', (e) => {
-      if (pressed && Math.hypot(e.clientX - pressed[0], e.clientY - pressed[1]) < 5 && pv.pick(e.clientX, e.clientY)) navigate(`#/w/${this.worldId}/buildings/${this.colonyId}`);
+      if (!pressed || Math.hypot(e.clientX - pressed[0], e.clientY - pressed[1]) >= 5) return;
+      if (pv.pick(e.clientX, e.clientY)) { navigate(`#/w/${this.worldId}/buildings/${this.colonyId}`); return; }
+      const town = pv.townAt(e.clientX, e.clientY);
+      if (town === null) return;
+      if (!pv.focusTarget) pv.setFocus(true, false, town); else if (town !== pv.town) pv.setTown(town);
     });
-    if (pv.planet.district) { renderSwitch(false); pv.onFocus = renderSwitch; stage.append(viewSwitch, siteTip); }
+    if (pv.planet.district) { renderSwitch(false); pv.onFocus = renderSwitch; stage.append(townSwitch, viewSwitch, siteTip); }
     const dv = c.development;
     const devBar = dv ? h('div', { class: 'dev-progress', title: dv.next_stage ? `Nächste Stufe „${stageName(dv.next_stage)}" ab ${dv.next_stage_levels} Gebäudestufen` : 'Höchste Entwicklungsstufe erreicht' },
       h('div', { class: 'row between' }, h('span', { class: 'label' }, `Entwicklung · Stufe ${dv.stage}`), h('span', { class: 'faint mono' }, dv.next_stage ? `${dv.total_levels} / ${dv.next_stage_levels}` : 'max.')),
@@ -605,7 +618,7 @@ export class GameScreen {
           !b.owner || b.owner.empire_id === this.world.empire.id ? h('button', { class: 'btn', 'data-action': 'propose-station', onclick: () => proposeFleetTarget(this.worldId, b.coord, 'construct') }, 'Station errichten') : null));
         if (b.type !== 'asteroid_belt') {
           preview = new PlanetView(pv, { fill: 0.86 });
-          preview.setPlanet(b, { development: b.owner?.development_stage || 0, style: styleOf(b.owner?.species_id), ...orbitOpts(b.owner?.orbital), clock: serverNow, speed: this.world.speed });
+          preview.setPlanet(b, { development: b.owner?.development_stage || 0, style: styleOf(b.owner?.species_id), ...orbitOpts(b.owner?.orbital), clock: serverNow, speed: this.world.speed, colony: b.owner ? cityOf(b.owner.species_id) : null });
           preview.start();
         }
       },
