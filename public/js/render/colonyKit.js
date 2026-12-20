@@ -709,6 +709,114 @@ export function houseModel(kind, style) {
   return k;
 }
 
+// Bauten der Städte auf Wasser und in besonderen Umgebungen; Eckenzahl und Farben je Volk
+const SIDES = { block: 14, bastion: 8, blade: 12, cube: 4, depot: 10, crystal: 6 };
+const CIVIC = {
+  // Plattform auf Pfeilern: Deck mit hellem Rand und Positionslichtern
+  deck(k, n) {
+    const r = n === 4 ? 0.7 : 0.8, q = n === 4 ? Math.SQRT2 : 1, m = Math.max(8, n);
+    for (let i = 0; i < 5; i++) { const a = i / 5 * TAU; k.prism({ n: 6, x: Math.cos(a) * r * 0.62, z: Math.sin(a) * r * 0.62, y: -0.25, rx: 0.07, h: 0.3, color: k.s.dark, cap: false }); }
+    k.prism({ n, rx: r * 0.9, y: 0.025, h: 0.04, top: 1.1, color: k.s.dark, cap: false });
+    k.prism({ n, rx: r, y: 0.065, h: 0.035, color: k.s.accent, roof: k.s.pad });
+    for (let i = 0; i < m; i++) { const a = (i + 0.5) / m * TAU, e = n === 4 ? r * q * 0.7 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))) * 0.98 : r * 0.97; k.prism({ x: Math.cos(a) * e, z: Math.sin(a) * e, y: 0.1, rx: 0.012, h: 0.035, color: k.s.light, glow: 1, roofGlow: 1 }); }
+  },
+  // Rundes Wohnhaus, unten verglast
+  pod(k, n) {
+    k.prism({ n, rx: 0.2, h: 0.04, color: k.s.wall });
+    k.prism({ n, rx: 0.175, y: 0.04, h: 0.13, color: k.s.glass, glow: 2, cap: false });
+    k.prism({ n, rx: 0.21, y: 0.17, h: 0.03, color: k.s.accent, roof: k.s.roof });
+    k.prism({ n, rx: 0.19, y: 0.2, h: 0.09, top: 0.35, color: k.s.roof });
+  },
+  // Turm aus versetzten Ringen mit Landedeck
+  spire(k, n) {
+    let y = 0;
+    for (const [r, h] of [[0.2, 0.22], [0.165, 0.26], [0.13, 0.24]]) {
+      k.prism({ n, rx: r, y, h, top: 0.94, color: k.s.glass, glow: 2, roof: k.s.roof });
+      k.prism({ n, rx: r * 1.12, y: y + h, h: 0.025, color: k.s.wall, roof: k.s.roof });
+      y += h + 0.025;
+    }
+    k.prism({ n, rx: 0.16, y, h: 0.02, top: 1.15, color: k.s.accent, roof: k.s.pad });
+    k.prism({ x: 0.1, y, rx: 0.01, h: 0.2, top: 0.3, color: k.s.wall });
+    k.prism({ x: 0.1, y: y + 0.2, rx: 0.014, h: 0.025, color: '#ff4a3a', glow: 3 });
+  },
+  turbine(k) {
+    k.prism({ n: 8, rx: 0.035, h: 0.72, top: 0.5, color: '#e8edf2' });
+    k.prism({ y: 0.7, rx: 0.06, rz: 0.028, h: 0.05, color: k.s.accent });
+    for (let i = 0; i < 3; i++) {
+      const a = i / 3 * TAU + 0.3, c = Math.cos(a), s = Math.sin(a), at = (d, e) => [0.07, 0.725 + c * d - s * e, s * d + c * e], col = rgb('#f4f7fa'), o = [0, 0];
+      const p = [at(0.02, -0.02), at(0.02, 0.025), at(0.34, 0.006), at(0.34, -0.006)];
+      for (const t of [[0, 1, 2], [0, 2, 3], [2, 1, 0], [3, 2, 0]]) k._tri(p[t[0]], p[t[1]], p[t[2]], col, 0, o, o, o);
+    }
+  },
+  // Hafen: Lagerhalle, Container und Kran
+  dock(k) {
+    (FORM[k.s.form] || FORM.block).hall(k, -0.1, 0.12, 0.24, 0.15, 0.2);
+    for (const [x, z, c] of [[0.24, -0.16, k.s.accent], [0.24, -0.06, '#c8743a'], [0.12, -0.22, k.s.roof], [-0.02, -0.22, '#4f8a5a']]) k.prism({ x, z, rx: 0.055, rz: 0.035, h: 0.07, color: c });
+    k.prism({ x: 0.34, z: 0.16, rx: 0.025, h: 0.42, color: '#e8a82c' });
+    k.prism({ x: 0.46, z: 0.16, y: 0.4, rx: 0.22, rz: 0.018, h: 0.03, color: '#e8a82c' });
+  },
+  // Gewächshaus: grünes Glas, nachts beleuchtet
+  greenhouse(k, n) {
+    k.prism({ n, rx: 0.17, h: 0.04, color: k.s.wall });
+    k.dome({ n: Math.max(6, n), y: 0.04, r: 0.155, h: 0.13, steps: 3, color: '#5fae4e', glow: 2 });
+  },
+  solar(k) {
+    for (const z of [-0.09, 0.03]) k.panel({ x: 0, z, y: 0.07, w: 0.15, d: 0.05, color: '#1c4fa0', frame: k.s.wall });
+    k.prism({ x: 0.1, z: 0.12, rx: 0.04, h: 0.07, color: k.s.accent, roof: k.s.roof });
+  },
+  // Luftreiniger für Gift- und Vulkanwelten
+  filter(k, n) {
+    k.prism({ n, rx: 0.13, h: 0.1, color: k.s.dark });
+    for (let i = 0; i < 3; i++) k.prism({ n, rx: 0.1, y: 0.1 + i * 0.12, h: 0.08, top: 1.2, color: k.s.wall, roof: k.s.dark });
+    k.prism({ n, rx: 0.09, y: 0.46, h: 0.03, color: '#7dffc0', glow: 1, roofGlow: 1 });
+  },
+  pier(k) { for (const z of [-0.05, 0.05]) k.prism({ z, y: -0.2, rx: 0.02, h: 0.3, color: k.s.dark }); k.prism({ y: 0.06, rx: 0.03, rz: 0.1, h: 0.03, color: k.s.pad }); },
+  // Schwimmende Algenfarm
+  algae(k) {
+    for (const z of [-0.2, 0, 0.2]) k.prism({ z, y: -0.05, rx: 0.3, rz: 0.07, h: 0.062, color: k.s.pad, roof: z ? '#3f7d3a' : '#5f9a3c' });
+    for (const x of [-0.34, 0.34]) k.prism({ n: 6, x, rx: 0.02, h: 0.06, color: '#ffb040', glow: 1, roofGlow: 1 });
+  },
+  ferry(k) { boat(k); },
+};
+export const CIVIC_MODELS = Object.keys(CIVIC);
+
+/** Stadtbau bzw. Hafenbau im Stil des Volkes, gleicher Maßstab wie die Gebäude (Fähre: Länge etwa 2). */
+export function civicModel(kind, style) {
+  const k = new Kit(style);
+  CIVIC[kind](k, SIDES[style.form] || 12);
+  return k;
+}
+
+function boat(k) {
+  const s = k.s;
+  k.prism({ n: 6, y: -0.1, rx: 1, rz: 0.3, h: 0.26, top: 1.08, color: s.accent, roof: s.pad });
+  k.prism({ x: -0.15, y: 0.16, rx: 0.48, rz: 0.2, h: 0.2, color: s.glass, glow: 2, roof: s.roof });
+  k.prism({ x: 0.05, y: 0.36, rx: 0.16, rz: 0.15, h: 0.14, top: 0.8, color: s.wall, roof: s.roof });
+  k.prism({ x: -0.3, y: 0.36, rx: 0.02, h: 0.3, color: s.wall });
+  k.prism({ x: -0.3, y: 0.66, rx: 0.035, h: 0.05, color: s.light, glow: 1, roofGlow: 1 });
+}
+/** Fahrendes Boot mit Kielwasser; Fahrtrichtung +x. */
+export function boatModel(style) {
+  const k = new Kit(style), foam = rgb('#dff2f7'), o = [0, 0];
+  boat(k);
+  for (const e of [1, -1]) { const t = [[0.4, 0.015, e * 0.22], [-2.6, 0.015, e * 0.75], [-2.6, 0.015, e * 0.5]]; if (e < 0) t.reverse(); k._tri(t[0], t[2], t[1], foam, 0, o, o, o); k._tri(t[0], t[1], t[2], foam, 0, o, o, o); }
+  return k;
+}
+
+/**
+ * Häuser passen sich dem Standort an: Schnee auf den Dächern kalter Welten, Wände und Beläge aus
+ * örtlichem Gestein auf trockenen und lebensfeindlichen Welten.
+ */
+export function localStyle(style, dna) {
+  const c = dna.visual?.colors || {}, t = dna.temperature ?? 280, cold = dna.type === 'ice' || t < 250;
+  const dry = ['desert', 'barren', 'dwarf', 'volcanic', 'toxic'].includes(dna.type);
+  return {
+    ...style,
+    ...(cold ? { roof: mixHex(style.roof, '#f4f9ff', 0.85), pad: mixHex(style.pad, '#e4eef6', 0.5) } : {}),
+    ...(dry ? { wall: mixHex(style.wall, c.mid || '#a08060', 0.45), roof: mixHex(style.roof, c.low || '#a08060', 0.3), pad: mixHex(style.pad, c.mid || '#a08060', 0.45) } : {}),
+  };
+}
+
 const NATURE = {
   tree(k, c) {
     k.prism({ n: 5, y: -0.2, rx: 0.07, h: 0.55, color: '#4a3622', cap: false });

@@ -35,7 +35,8 @@ Diese Datei gilt für jede Weiterentwicklung. Die vollständige Spezifikation st
 | Datenbank | `database/migrations/` | `docs/DATABASE.md` |
 | Grafik | `public/js/render/` | `docs/GRAPHICS.md` |
 | Kolonieviertel (3D-Gebäude, Verkehr) | `render/colonyKit.js`, `render/colonyLayout.js`, `render/colonyDistrict.js`, `architecture` in `config/species/`, `src/Species/Architecture.php` | `docs/GRAPHICS.md` |
-| Landschaft und Städte (3D) | `render/colonyTerrain.js`, `render/colonyLand.js` | `docs/GRAPHICS.md` |
+| Landschaft und Städte (3D) | `render/colonyTerrain.js`, `render/colonyCity.js`, `render/colonyLand.js` | `docs/GRAPHICS.md` |
+| Städte- und Planetennamen | `town_names` in `config/species/`, `src/Species/TownNames.php`, `ColonyService::rename*`, Tabelle `colony_towns` (0007) | `docs/API.md` |
 | Docker | `Dockerfile`, `compose.yaml`, `docker/` | `docs/DOCKER.md`, `docs/BACKUP_RESTORE.md` |
 | Forschung | `config/technologies/`, `src/Research/`, `views/research.js` | `docs/RESEARCH.md` |
 | Schiffbau | `config/ships/`, `src/Ships/`, `views/shipyard.js`, `ui/shipArt.js` | `docs/SHIPS.md` |

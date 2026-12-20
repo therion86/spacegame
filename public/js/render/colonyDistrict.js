@@ -11,7 +11,7 @@ import { districtSites, roadTree, frameAt, angle, SITE_SCALE as S } from './colo
 const GROW_SECONDS = 1.8;  // Dauer der Aufbauanimation nach einem Ausbau
 const ROAD_WIDTH = 0.0024; // halbe Straßenbreite
 const ROAD_LIFT = 1.0007;
-const VEHICLE = 0.0021;     // Fahrzeuglänge
+export const VEHICLE = 0.0021;     // Fahrzeuglänge
 const RISE = 1.25;         // Überhöhung, damit Gebäude auch aus dem Orbit Kontur haben
 const PUFFS = 5;           // Rauchballen je Quelle
 
@@ -380,6 +380,8 @@ export function buildDistrict(dna, shared, { defs, style, shadows = true }) {
     group, sites, set,
     /** Gebäudetypen mit Gebäude oder Baustelle. */
     get shown() { return shown; },
+    /** Mittelpunkte der bebauten Plätze. */
+    get builtSites() { return [...shown].map((id) => sites[id].p); },
     /** Bebautes Gebiet: Mittelpunkt (Planetenkoordinaten) und Winkelradius. */
     get view() { return view; },
     /** Anzahl der Fahrzeuge, Drohnen und Shuttles. */

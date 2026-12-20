@@ -1,6 +1,6 @@
 // Spieloberfläche: Kommandozentrale eines interstellaren Imperiums.
 import { api, serverNow, ApiError } from '../core/api.js';
-import { h, append, clear, toast, confirmDialog, modal, whenIdle } from '../core/dom.js';
+import { h, append, clear, toast, confirmDialog, modal, renameDialog, whenIdle } from '../core/dom.js';
 import { t } from '../core/i18n.js';
 import { num, rate, duration, clockTime, dateTime, dec, kelvinToC, pct } from '../core/format.js';
 import { graphics, saveGraphics } from '../core/settings.js';
@@ -28,9 +28,9 @@ const NAV = [
 const stageName = (n) => state.meta.development_stages?.[n] || '';
 /** Stetiger Entwicklungswert einer Kolonie (1,0 … 8,0) für den Planetenrenderer. */
 const devValue = (c) => c?.development?.value ?? c?.development_stage ?? 0;
-/** Siedlungsstil einer Spezies (z. B. 'realistic' für Terraner). */
 /** Baustil eines Volkes für 3D-Städte; ohne `levels` zeigt der Planet nur Gelände und Wohnstädte. */
 const cityOf = (speciesId) => ({ defs: Object.values(state.meta.buildings), architecture: state.meta.species[speciesId]?.architecture });
+/** Siedlungsstil einer Spezies (z. B. 'realistic' für Terraner). */
 const styleOf = (speciesId) => state.meta?.species?.[speciesId]?.settlement_style;
 /** Sichtbare Infrastruktur (API-Feld `orbital`) → Optionen des Planetenrenderers. */
 const orbitOpts = (o) => ({ satellites: o?.satellites ?? 0, aircraft: o?.air_traffic ?? 0 });
@@ -405,26 +405,49 @@ export class GameScreen {
     // Wechsel Orbit ↔ Kolonieviertel (auch per Mausrad) und Gebäudename unter dem Mauszeiger
     const viewSwitch = h('div', { class: 'seg view-switch' });
     const townSwitch = h('div', { class: 'town-switch', title: 'Ziehen dreht, rechte Maustaste oder Umschalt + Ziehen verschiebt', style: { display: 'none' } });
+    const townName = (i) => this.colony.towns[i]?.name ?? `Stadt ${i + 1}`;
+    const renameButton = (action, title, onclick) => h('button', { class: 'rename-btn', title, 'aria-label': title, 'data-action': action, onclick }, h('span', { class: 'icon', html: icon('pencil') }));
+    const renameTown = () => {
+      const slot = pv.town, town = this.colony.towns[slot];
+      renameDialog(slot ? 'Stadt umbenennen' : 'Hauptstadt umbenennen', town.name, async (name) => {
+        this.colony.towns = (await api.renameTown(c.id, slot, name)).towns;
+        renderSwitch(!!pv.focusTarget);
+        updateLocal();
+      }, { reset: town.custom });
+    };
+    const planetName = h('span', {}, c.name);
+    const renamePlanet = () => renameDialog('Planet umbenennen', this.colony.name, async (name) => {
+      const saved = (await api.renameColony(c.id, name)).name;
+      this.colony.name = planetName.textContent = saved;
+      const entry = this.world.colonies.find((x) => x.id === c.id);
+      if (entry) entry.name = saved;
+      this._renderStrip();
+    });
+
     const renderSwitch = (near) => {
       stage.classList.toggle('near', near);
       viewSwitch.replaceChildren(...[[false, 'Orbit'], [true, 'Kolonie']].map(([v, l]) => h('button', { class: v === near ? 'sel' : '', onclick: () => pv.setFocus(v) }, l)));
       // Weitere Städte: blättern, anklicken oder mit dem Mausrad ansteuern
       const n = pv.towns.length, go = (d) => () => pv.setTown((pv.town + d + n) % n);
-      townSwitch.style.display = near && n > 1 ? '' : 'none';
-      townSwitch.replaceChildren(h('button', { title: 'Vorherige Stadt', 'data-action': 'town-prev', onclick: go(-1) }, '‹'),
-        h('span', {}, pv.town === 0 ? `Hauptstadt · 1/${n}` : `Stadt ${pv.town + 1}/${n}`),
-        h('button', { title: 'Nächste Stadt', 'data-action': 'town-next', onclick: go(1) }, '›'));
+      townSwitch.style.display = near && n ? '' : 'none';
+      townSwitch.replaceChildren(...[
+        n > 1 && h('button', { title: 'Vorherige Stadt', 'data-action': 'town-prev', onclick: go(-1) }, '‹'),
+        h('div', { class: 'town-label' }, h('strong', {}, townName(pv.town)), h('span', { class: 'faint' }, pv.town === 0 ? `Hauptstadt · 1/${n}` : `Stadt ${pv.town + 1}/${n}`)),
+        renameButton('town-rename', 'Stadt umbenennen', renameTown),
+        n > 1 && h('button', { title: 'Nächste Stadt', 'data-action': 'town-next', onclick: go(1) }, '›')].filter(Boolean));
     };
     const siteTip = h('div', { class: 'site-tip', style: { display: 'none' } });
     const canvas = pv.renderer.domElement;
     let pressed = null;
     const hover = (e) => {
       const id = pv.drag ? null : pv.pick(e.clientX, e.clientY);
-      siteTip.style.display = id ? '' : 'none';
-      if (!pv.drag) canvas.style.cursor = id || pv.townAt(e.clientX, e.clientY) !== null ? 'pointer' : 'grab';
-      if (!id) return;
+      const town = pv.drag ? null : pv.townAt(e.clientX, e.clientY), named = !id && town !== null && !pv.focusTarget;
+      siteTip.style.display = id || named ? '' : 'none';
+      if (!pv.drag) canvas.style.cursor = id || town !== null ? 'pointer' : 'grab';
+      if (!id && !named) return;
       const level = this.colony.levels[id] ?? 0, target = building()[id], r = stage.getBoundingClientRect();
-      siteTip.replaceChildren(h('strong', {}, state.meta.buildings[id].name), h('span', { class: 'faint' }, level ? `Stufe ${level}` : 'Baustelle'), ...(target ? [h('span', { class: 'accent' }, `im Bau → ${target}`)] : []));
+      if (named) siteTip.replaceChildren(h('strong', {}, townName(town)), h('span', { class: 'faint' }, town ? 'Stadt' : 'Hauptstadt'));
+      else siteTip.replaceChildren(h('strong', {}, state.meta.buildings[id].name), h('span', { class: 'faint' }, level ? `Stufe ${level}` : 'Baustelle'), ...(target ? [h('span', { class: 'accent' }, `im Bau → ${target}`)] : []));
       siteTip.style.left = `${e.clientX - r.left + 14}px`;
       siteTip.style.top = `${e.clientY - r.top + 14}px`;
     };
@@ -453,14 +476,14 @@ export class GameScreen {
       localClock.style.display = '';
       localClock.replaceChildren(h('span', { class: 'icon', html: icon(lt.daylight > 0 ? 'sun' : 'moon') }),
         h('span', { class: 'mono' }, `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`),
-        h('span', { class: 'faint' }, `Ortszeit Hauptstadt · ${phase}`));
+        h('span', { class: 'faint' }, `Ortszeit ${townName(0)} · ${phase}`));
     };
     requestAnimationFrame(updateLocal);
     this.timers.push(setInterval(updateLocal, 1000));
     stage.append(
       h('div', { class: 'overview-title' },
         h('div', { class: 'label' }, c.coord),
-        h('div', { class: 'h1' }, c.name),
+        h('div', { class: 'h1' }, planetName, renameButton('planet-rename', 'Planet umbenennen', renamePlanet)),
         h('div', { class: 'row', style: { marginTop: '8px' } },
           h('span', { class: 'tag accent' }, t('planetTypes.' + p.type)),
           h('span', { class: 'tag' }, stageName(c.development_stage)),

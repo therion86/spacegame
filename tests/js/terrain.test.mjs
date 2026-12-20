@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildTerrain, scatter, floraFor, townsOf, MAX_RELIEF } from '../../public/js/render/colonyTerrain.js';
+import { buildTerrain, floraFor, townsOf, townLinks, MAX_RELIEF } from '../../public/js/render/colonyTerrain.js';
+import { planCity, amenityFor, DECK, LANE_POINTS } from '../../public/js/render/colonyCity.js';
 import { districtSites, SITE_SCALE } from '../../public/js/render/colonyLayout.js';
-import { houseModel, natureModel, HOUSES, NATURE_MODELS } from '../../public/js/render/colonyKit.js';
+import { houseModel, natureModel, civicModel, boatModel, localStyle, HOUSES, NATURE_MODELS, CIVIC_MODELS } from '../../public/js/render/colonyKit.js';
 import { settlementsFor } from '../../public/js/render/settlements.js';
 
 const read = (f) => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8');
@@ -14,6 +15,10 @@ const dna = (seed, type = 'terran', visual = {}, temperature = 290) => ({
   seed, type, temperature, visual: { sea_level: 0.02, continent_scale: 1.5, roughness: 0.5, mountain: 0.6, ice_caps: 0.1, atmosphere_strength: 0.6, noise_offset: [seed % 97, (seed * 7) % 89, (seed * 13) % 83], ...visual },
 });
 const total = (s, models) => models.reduce((n, m) => n + (s[m]?.count ?? 0), 0);
+const HOMES = [...HOUSES, 'pod', 'spire'];
+const dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+const pointsOf = (s, models) => models.flatMap((m) => { const o = s[m]; return o ? Array.from({ length: o.count }, (_, i) => o.p.slice(i * 3, i * 3 + 3)) : []; });
+const plan = (d, dev, o) => planCity(d, buildTerrain(d, defs, { dev }), o);
 const len = (a, i) => Math.hypot(a[i * 3], a[i * 3 + 1], a[i * 3 + 2]);
 
 test('Gelände: echtes Relief, eben an den Bauplätzen, Wasser bleibt flach', () => {
@@ -68,34 +73,90 @@ test('Jeder Planetentyp hat eigene Natur; Bäume nur in gemäßigtem Klima', () 
   for (const m of modelled) assert.ok(NATURE_MODELS.includes(m), m);
 });
 
-test('Wohnstadt: wächst mit der Entwicklung, jede gegründete Stadt hat Häuser, Kolonieviertel bleibt frei', () => {
-  const d = dna(4242), count = (dev, o) => total(scatter(d, buildTerrain(d, defs, { dev }), o), HOUSES);
-  const a = count(0), b = count(0.4), c = count(1);
+test('Städte wachsen mit der Entwicklung, jede hat Häuser und Straßen; bebaute Plätze bleiben frei', () => {
+  const d = dna(4242), all = districtSites(d, defs), sites = Object.values(all).slice(0, 6).map((s) => s.p);
+  const [a, b, c] = [0, 0.4, 1].map((dev) => total(plan(d, dev, { sites }).items, HOMES));
   assert.ok(a > 0 && b > a && c > b, `${a} ${b} ${c}`);
-  const g = buildTerrain(d, defs, { dev: 1 }), s = scatter(d, g), points = HOUSES.flatMap((m) => { const o = s[m]; return o ? Array.from({ length: o.count }, (_, i) => o.p.slice(i * 3, i * 3 + 3)) : []; });
-  const dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
-  for (const [i, t] of settlementsFor(d).entries()) assert.ok(points.filter((p) => dist(p, t) < 0.45).length >= 5, `Stadt ${i} ohne Häuser`);
-  for (const site of Object.values(districtSites(d, defs))) assert.ok(points.every((p) => dist(p, site.p) > SITE_SCALE), 'Haus auf einem Bauplatz');
-  // Fremde Planeten ohne Kolonieviertel: Die Wohnstadt füllt die Mitte
-  const filled = scatter(d, buildTerrain(d, defs, { dev: 0.4 }), { filled: true });
-  assert.ok(HOUSES.some((m) => filled[m] && Array.from({ length: filled[m].count }, (_, i) => filled[m].p.slice(i * 3, i * 3 + 3)).some((p) => dist(p, g.center) < 0.03)));
+  const { items, roads } = plan(d, 1, { sites }), homes = pointsOf(items, HOMES);
+  for (const [i, t] of settlementsFor(d).entries()) {
+    assert.ok(homes.filter((p) => dist(p, t) < 0.2).length >= 5, `Stadt ${i} ohne Häuser`);
+    assert.ok(roads.some((r) => dist(r.left[0], t) < 0.2), `Stadt ${i} ohne Straßen`);
+  }
+  for (const site of sites) {
+    assert.ok(homes.every((p) => dist(p, site) > SITE_SCALE * 1.1), 'Haus auf einem Bauplatz');
+    assert.ok(homes.filter((p) => dist(p, site) < SITE_SCALE * 4).length >= 3, 'Werk ohne Wohnviertel');
+  }
+  // Unbebaute Plätze sind Wohngebiet, bis dort gebaut wird
+  const open = plan(d, 0.5, { sites: [all.colony_hq.p] }).items, spare = Object.values(all).slice(1).map((s) => s.p);
+  assert.ok(pointsOf(open, HOMES).some((p) => spare.some((s) => dist(p, s) < SITE_SCALE)));
 });
 
-test('Lebensfeindliche Welten wohnen unter Kuppeln, Wasserwelten auf Plattformen; Höchstzahlen gelten; deterministisch', () => {
-  const run = (d, o) => scatter(d, buildTerrain(d, defs, { dev: 0.5 }), o);
+test('Straßen und Wege: gültige Punkte über dem Gelände, keine Straße führt durch ein Haus', () => {
+  for (const d of [dna(4242), dna(6, 'ocean', { sea_level: 0.45 }), dna(9, 'desert', {}, 310)]) {
+    const g = buildTerrain(d, defs, { dev: 0.6 }), { items, roads, lanes } = planCity(d, g, { sites: Object.values(districtSites(d, defs)).map((s) => s.p) });
+    const homes = pointsOf(items, HOUSES), grid = new Map(), key = (p) => p.map((x) => Math.round(x / 0.01)).join();
+    homes.forEach((p) => grid.set(key(p), [...(grid.get(key(p)) || []), p]));
+    assert.ok(roads.length > 10 && lanes.length > 3);
+    for (const r of roads) {
+      assert.equal(r.left.length, r.right.length);
+      r.left.forEach((l, i) => {
+        const m = l.map((x, j) => (x + r.right[i][j]) / 2), n = m.map((x) => x / Math.hypot(...m));
+        assert.ok(m.every(Number.isFinite) && Math.hypot(...m) - 1 >= g.sample(n).height, 'Straße unter der Erde');
+        for (const p of grid.get(key(m)) || []) assert.ok(dist(p, m) > 0.0035, 'Straße durch ein Haus');
+      });
+    }
+    for (const l of lanes) {
+      assert.equal(l.points.length, LANE_POINTS);
+      assert.ok(l.length > 0 && l.points.every((p) => p.every(Number.isFinite)));
+      if (l.boat) for (const p of l.points) assert.ok(g.sample(p.map((x) => x / Math.hypot(...p))).above < 0, 'Boot an Land');
+    }
+  }
+});
+
+test('Wasserstädte stehen auf verbundenen Plattformen, Hauptstädte kleiner Inseln wachsen aufs Meer', () => {
+  const d = dna(6, 'ocean', { sea_level: 2 }), g = buildTerrain(d, defs, { dev: 0.6 }), { items, lanes, roads } = planCity(d, g);
+  assert.ok(items.deck.count > 15 && items.pod.count > 60 && items.pier.count > 10 && items.ferry.count > 0);
+  assert.equal(total(items, HOUSES), 0, 'Landhäuser im Meer');
+  assert.ok(lanes.some((l) => l.boat) && roads.length > items.deck.count);
+  for (const p of pointsOf(items, ['pod', 'spire'])) assert.ok(Math.hypot(...p) - 1 >= DECK, 'Haus unter dem Deck');
+  const decks = pointsOf(items, ['deck']);
+  decks.forEach((p, i) => decks.slice(i + 1).forEach((q) => assert.ok(dist(p, q) > 0.042, 'Plattformen überlappen')));
+  const island = plan(dna(6, 'ocean', { sea_level: 0.45 }), 0.35).items;
+  assert.ok(island.deck.count > 3);
+});
+
+test('Landstraßen verbinden Landstädte, nicht Seestädte', () => {
+  let found = 0;
+  for (let seed = 1; seed < 15; seed++) {
+    const d = dna(seed * 811), towns = townsOf(d, 1), links = townLinks(d, towns);
+    found += links.length;
+    for (const [a, b] of links) assert.ok(a !== b && !towns[b].sea);
+    assert.equal(new Set(links.map(([, b]) => b)).size, links.length);
+  }
+  assert.ok(found > 10);
+  assert.deepEqual(townLinks(dna(6, 'ocean', { sea_level: 2 }), townsOf(dna(6, 'ocean', { sea_level: 2 }), 1)), []);
+});
+
+test('Städte passen sich der Umgebung an; Höchstzahlen gelten; deterministisch', () => {
+  const run = (d, o) => plan(d, 0.5, o).items;
   const hostile = run(dna(9, 'barren', { atmosphere_strength: 0, sea_level: -1, craters: 0.8 }));
-  assert.ok(hostile.habitat.count > 50 && !hostile.tower);
+  assert.ok(hostile.habitat.count > 50 && !hostile.tower && hostile.solar.count > 0);
   assert.ok(!run(dna(9)).habitat);
-  assert.ok(total(run(dna(6, 'ocean', { sea_level: 2 })), HOUSES) > 50);
+  assert.deepEqual(['volcanic', 'toxic', 'ice', 'desert', 'terran'].map((t) => amenityFor(dna(3, t, {}, t === 'ice' ? 210 : 290))), ['filter', 'filter', 'greenhouse', 'solar', 'park']);
+  const roof = (d) => localStyle(styles[0], d).roof, wall = (d) => localStyle(styles[1], d).wall;
+  assert.notEqual(roof(dna(3, 'ice', {}, 210)), styles[0].roof);
+  assert.notEqual(wall(dna(3, 'desert', { colors: { mid: '#c08040' } })), styles[1].wall);
+  assert.deepEqual(localStyle(styles[0], dna(3)), styles[0]);
   const few = run(dna(9), { nature: 100, townNature: 10, houses: 80, townHouses: 5 }), others = townsOf(dna(9), 0.5).length - 1;
-  assert.ok(total(few, NATURE_MODELS) <= 100 + 10 * others && total(few, HOUSES) <= 80 + 5 * others);
-  assert.deepEqual(run(dna(9)), run(dna(9)));
+  assert.ok(total(few, HOUSES) <= 80 + 5 * others && few.deck.count <= 8 + others);
+  assert.ok(total(few, ['conifer', 'boulder', 'ice']) <= 100 + 10 * others);
+  assert.deepEqual(plan(dna(9), 0.5), plan(dna(9), 0.5));
   assert.equal(buildTerrain({ ...dna(5), type: 'gas_giant' }, defs), null);
 });
 
-test('Häuser und Naturmodelle sind gültig, jedes Volk baut eigene Wohnhäuser', () => {
+test('Häuser, Stadtbauten und Naturmodelle sind gültig, jedes Volk baut eigene Wohnhäuser', () => {
   for (const kind of HOUSES) assert.equal(new Set(styles.map((s) => houseModel(kind, s).pos.map((v) => v.toFixed(3)).join())).size, 6, kind);
-  for (const k of [...HOUSES.map((h) => houseModel(h, styles[0])), ...NATURE_MODELS.map((m) => natureModel(m, {}))]) {
-    assert.ok(k.triangles > 5 && k.triangles < 200 && k.pos.every(Number.isFinite) && k.col.every((c) => c >= 0 && c <= 1));
+  for (const k of [...HOUSES.map((h) => houseModel(h, styles[0])), ...styles.flatMap((s) => [boatModel(s), ...CIVIC_MODELS.map((m) => civicModel(m, s))]), ...NATURE_MODELS.map((m) => natureModel(m, {}))]) {
+    assert.ok(k.triangles > 5 && k.triangles < 700 && k.pos.every(Number.isFinite) && k.col.every((c) => c >= 0 && c <= 1));
   }
 });

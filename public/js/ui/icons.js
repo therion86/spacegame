@@ -51,6 +51,7 @@ const navPaths = {
   tradeRoutes: '<circle cx="5" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 6h6a4 4 0 0 1 0 8h-2a4 4 0 0 0 0 8"/>',
   diplomacy: '<path d="M3 12l4-4 5 3 5-3 4 4-9 7z"/>',
   espionage: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  pencil: '<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>',
   expeditions: '<path d="M4 20l6-14 4 8 2-3 4 9z"/>',
   megastructures: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5" stroke-dasharray="2 2"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/>',
   combatReports: '<path d="M14 4l6 6-9 9-6-6z"/><path d="M4 20l4-4"/>',

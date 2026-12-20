@@ -356,6 +356,63 @@ final class ApiTest extends GameTestCase
         self::assertSame('NOT_RECALLABLE', $err['error']['code']);
     }
 
+    public function testRenamePlanetAndTowns(): void
+    {
+        $this->boot();
+        [, $d] = $this->call('POST', '/api/v1/worlds', ['name' => 'Namen', 'empire_name' => 'Namensreich', 'species_id' => 'terran', 'seed' => 'namen', 'speed' => 1]);
+        $wid = $d['world']['id'];
+        [, $fd] = $this->call('POST', "/api/v1/worlds/$wid/found", ['coord' => $this->findHomeworldCoord((int) $d['world']['seed']), 'colony_name' => 'Anfang']);
+        $cid = $fd['colony_id'];
+        [, $v] = $this->call('GET', "/api/v1/colonies/$cid");
+        $towns = $v['colony']['towns'];
+        self::assertCount(8, $towns);
+        self::assertCount(8, array_unique(array_column($towns, 'name')), 'erzeugte Namen sind verschieden');
+        self::assertSame([false], array_values(array_unique(array_column($towns, 'custom'))));
+
+        [$s, $r] = $this->call('POST', "/api/v1/colonies/$cid/rename", ['name' => '  Blaue   Perle ']);
+        self::assertSame([200, 'Blaue Perle'], [$s, $r['name']]);
+        [$s, $r] = $this->call('POST', "/api/v1/colonies/$cid/towns/2/rename", ['name' => 'Möwenfels']);
+        self::assertSame(200, $s);
+        self::assertSame(['slot' => 2, 'name' => 'Möwenfels', 'custom' => true], $r['towns'][2]);
+        [, $v] = $this->call('GET', "/api/v1/colonies/$cid");
+        self::assertSame('Blaue Perle', $v['colony']['name']);
+        self::assertTrue($v['colony']['is_homeworld'], 'Schutz bleibt bestehen');
+        self::assertSame('Möwenfels', $v['colony']['towns'][2]['name']);
+        self::assertSame($towns[1], $v['colony']['towns'][1]);
+
+        // Ungültige Eingaben ändern nichts
+        foreach ([["rename", 'x'], ["rename", '<b>Welt</b>'], ["rename", str_repeat('a', 41)], ["towns/0/rename", '<i>'], ["towns/0/rename", 'a']] as [$path, $name]) {
+            self::assertSame(422, $this->call('POST', "/api/v1/colonies/$cid/$path", ['name' => $name])[0], "$path $name");
+        }
+        self::assertSame(404, $this->call('POST', "/api/v1/colonies/$cid/towns/8/rename", ['name' => 'Zuviel'])[0]);
+        self::assertSame(403, $this->call('POST', "/api/v1/colonies/$cid/rename", ['name' => 'Ohne Token'], [], false)[0]);
+        $other = $this->app->users->register('fremder', 'ein-langes-passwort');
+        $this->session->set('user_id', (int) $other['id']);
+        self::assertSame(404, $this->call('POST', "/api/v1/colonies/$cid/rename", ['name' => 'Geklaut'])[0]);
+        self::assertSame(404, $this->call('POST', "/api/v1/colonies/$cid/towns/0/rename", ['name' => 'Geklaut'])[0]);
+        $this->session->set('user_id', $this->userId());
+
+        // Export und Import behalten die Namen; manipulierte Einträge werden abgelehnt
+        $save = json_decode(json_encode($this->app->saves->export($wid), JSON_THROW_ON_ERROR), true);
+        $copy = $this->app->saves->import($this->userId(), $save);
+        $row = $this->app->db->fetchOne('SELECT id, name FROM colonies WHERE world_id = ?', [$copy]);
+        self::assertSame('Blaue Perle', $row['name']);
+        self::assertSame([2 => 'Möwenfels'], $this->app->colonies->townNames((int) $row['id']));
+        foreach ([[2 => '<script>'], [9 => 'Zuviel'], ['x' => 'Falsch'], [0 => 7]] as $bad) {
+            $save['colonies'][0]['town_names'] = $bad;
+            try {
+                $this->app->saves->import($this->userId(), $save);
+                self::fail('Import angenommen: ' . json_encode($bad));
+            } catch (\Aeternis\Domain\GameException $e) {
+                self::assertSame('INVALID_SAVE', $e->errorCode);
+            }
+        }
+
+        // Leerer Name stellt den erzeugten wieder her
+        [$s, $r] = $this->call('POST', "/api/v1/colonies/$cid/towns/2/rename", ['name' => ' ']);
+        self::assertSame([200, $towns[2]], [$s, $r['towns'][2]]);
+    }
+
     public function testStationEndpoints(): void
     {
         $this->boot();

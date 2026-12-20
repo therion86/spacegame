@@ -3,8 +3,8 @@
 // hängt nur von der Planet-DNA und der Reihenfolge der Gebäudedefinitionen ab, nicht vom Ausbau.
 import { settlementsFor, landHeight } from './settlements.js';
 
-/** Abstand benachbarter Bauplätze und Radius eines Platzes (Planetenradius = 1). */
-export const SPACING = 0.058;
+/** Abstand benachbarter Bauplätze (dazwischen liegen Häuserblöcke) und Radius eines Platzes (Planetenradius = 1). */
+export const SPACING = 0.074;
 export const SITE_SCALE = 0.0262;
 
 // Wunschlage: Wasserwerk ans Wasser; Solar-, Agrar- und Werftflächen an den Rand

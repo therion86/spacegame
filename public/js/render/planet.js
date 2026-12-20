@@ -154,7 +154,7 @@ export function buildPlanetGroup(dna, opts = {}) {
     surface.add(district.group);
   }
   // Umland dazu: Geländerelief, Bewuchs und Wohnstadt, damit die Gebäude nicht auf einer glatten Kugel stehen
-  const land = inhabited && !opts.static && opts.colony?.architecture ? buildLand(dna, uniforms, { defs: opts.colony.defs, style: opts.colony.architecture, quality: graphics().quality, octaves: q.oct, filled: !district }) : null;
+  const land = inhabited && !opts.static && opts.colony?.architecture ? buildLand(dna, uniforms, { defs: opts.colony.defs, style: opts.colony.architecture, quality: graphics().quality, octaves: q.oct, sites: district?.builtSites }) : null;
   if (land) {
     surface.add(land.group);
     surface.material.visible = false;
@@ -222,6 +222,7 @@ export function buildPlanetGroup(dna, opts = {}) {
     },
     dispose() {
       district?.dispose();
+      land?.dispose();
       group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
     },
   };
@@ -568,7 +569,11 @@ export class PlanetView {
   }
 
   /** Aktualisiert Ausbaustufen und Baustellen des Kolonieviertels, ohne den Planeten neu zu bauen. */
-  setColony(levels, construction = {}) { return this.planet?.district?.set(levels, construction) ?? false; }
+  setColony(levels, construction = {}) {
+    const { district, land } = this.planet || {}, changed = district?.set(levels, construction) ?? false;
+    if (changed) land?.setSites(district.builtSites);   // Häuser räumen den Platz für neue Gebäude
+    return changed;
+  }
 
   /** Städte des Planeten, die sich aus der Nähe ansehen lassen; die erste ist die Hauptstadt. */
   get towns() { return this.planet?.land?.towns ?? []; }

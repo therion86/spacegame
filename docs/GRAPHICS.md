@@ -73,13 +73,18 @@ Bewohnte Planeten bekommen in der Planetenansicht (`opts.colony.architecture`) e
 
 | Modul | Aufgabe |
 |---|---|
-| `render/colonyTerrain.js` | Reine Geometrie: Geländegitter (`buildTerrain`), gegründete Städte (`townsOf`), Verteilung von Häusern und Natur (`scatter`) |
-| `render/colonyLand.js` | Three.js: Gelände mit dem Planeten-Shader (`RELIEF`), instanzierte Modelle, Schatten |
-| `render/colonyKit.js` | `houseModel()` je Volk, `natureModel()` in den Farben des Planeten |
+| `render/colonyTerrain.js` | Reine Geometrie: Geländegitter (`buildTerrain`), gegründete Städte (`townsOf`), Trassen der Landstraßen (`townLinks`), Bewuchs (`plantNature`) |
+| `render/colonyCity.js` | Reine Geometrie: Stadtplan (`planCity`) mit Häusern, Straßen, Plattformen, Sonderbauten und Verkehrswegen |
+| `render/colonyLand.js` | Three.js: Gelände mit dem Planeten-Shader (`RELIEF`), instanzierte Modelle, Straßennetz, Stadtverkehr, Schatten; `setSites()` plant die Stadt neu, wenn sich bebaute Plätze ändern |
+| `render/colonyKit.js` | `houseModel()` und `civicModel()` je Volk, `localStyle()` (Anpassung an den Planeten), `boatModel()`, `natureModel()` in den Farben des Planeten |
 
 - **Höhen:** dieselbe Rauschfunktion wie im Shader, damit Küsten passen, dazu Bergkämme und bei Ödland Krater. Höchstens 6,2 % des Radius. Unter Kolonieviertel und Städten ist das Gelände eben, Wasser bleibt flach.
 - **Natur je Planetentyp** (`floraFor`): Laub- und Nadelwald (nach Temperatur), Kakteen, Eiszacken, Basalt und Schlote, Pilze, Kristalle, Geröll. Wald wächst in Gruppen und endet an der Baumgrenze.
-- **Wohnstädte:** Häuserblöcke im Straßenraster um jede gegründete Siedlung, Zahl und Höhe nach `development.value`. Lebensfeindliche Welten haben Kuppeln (`habitat`), Seestädte stehen auf Plattformen.
+- **Wohnstädte:** Häuserblöcke im Straßenraster um jede gegründete Siedlung, Zahl und Höhe nach `development.value`. In der Hauptstadt entstehen Wohnviertel rund um jedes Werk; frei bleiben nur bebaute Plätze. Lebensfeindliche Welten haben Kuppeln (`habitat`).
+- **Straßen:** um jeden bewohnten Block, an Werksplätzen und Steilhängen unterbrochen. Landstraßen folgen dem kürzesten Netz zwischen Landstädten, wenn die Strecke überwiegend über Land führt; das Gelände ist entlang der Trasse abgeflacht, über Wasser tragen Brücken die Fahrbahn.
+- **Auf dem Wasser:** Plattformen im Wabenraster (Wohnen, Garten, Hafen, Windkraft) mit Ringstraße und Brücken zu Nachbarn, Ufer und Werksplätzen. Seestädte bestehen nur daraus, Küstenstädte wachsen damit aufs Meer. Auf Lava entfallen Häfen, Boote und Algenfarmen.
+- **Umgebung:** `amenityFor()` wählt Parks, Solarfelder, Gewächshäuser oder Luftfilter. `localStyle()` legt Schnee auf Dächer kalter Welten und färbt Wände trockener Welten nach dem Gestein.
+- **Stadtverkehr:** Wege mit je 64 Stützpunkten in einer Textur, Bewegung im Vertex-Shader. Anzahl nach Straßenlänge und Entwicklung, höchstens 120 / 420 / 800 Fahrzeuge je Qualitätsstufe.
 - **Nahansicht:** `PlanetView.towns`, `setTown(i)` (Flug auf dem Großkreis), `townAt()` (Stadt unter dem Mauszeiger), `panBy()` (rechte Maustaste oder Umschalt + Ziehen).
 - **Aufwand je Qualität:** `low` / `medium` / `high` mit 29 000 / 80 000 / 136 000 Geländepunkten; das zuletzt berechnete Gelände bleibt im Speicher.
 

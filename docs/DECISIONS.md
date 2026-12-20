@@ -107,5 +107,11 @@ Farben, Bauform und Fahrzeug stehen je Spezies in `config/species` und werden be
 ## D-036 Gelände und Städte als Modelle
 Die Planetenansicht bewohnter Welten ersetzt die glatte Kugel durch ein Geländemodell und die gemalten Städte durch Häuser. **Warum:** 3D-Gebäude auf einer bemalten Kugel wirkten wie auf eine Landkarte gestellt. **Folge:** Damit gilt D-033 auch für Städte; Höhen sind wie die Gebäude überhöht. Das Gelände wird im Browser aus derselben Rauschfunktion wie der Shader berechnet, Server und `generator_version` bleiben unverändert. Vorschaubilder und Hauptmenü behalten die gemalten Städte (`uPaint`), weil Häuser dort kleiner als ein Bildpunkt wären.
 
+## D-037 Nur vergebene Städtenamen werden gespeichert
+Städtenamen entstehen aus Planeten-Seed und Volk; die Datenbank enthält nur Umbenennungen. **Warum:** Wie beim Universum genügt der Seed, und bestehende Spielstände haben sofort Namen. **Folge:** Geänderte Silben in `town_names` benennen alle nicht selbst benannten Städte um. Der Server liefert immer acht Namen; wie viele Städte gegründet sind, entscheidet wie bisher die Darstellung nach dem Entwicklungswert. Der „Planetenname“ ist der Name der Kolonie, ein zweiter Name je Himmelskörper wäre doppelt.
+
+## D-038 Städte richten sich nach gebauten Werken
+Wohnblöcke halten nur bebaute Plätze frei und rücken beim Bau eines neuen Gebäudetyps. **Warum:** Reservierte, leere Plätze ließen junge Hauptstädte wie reine Industriegelände aussehen. **Folge:** Beim ersten Bau eines Gebäudetyps plant der Browser die Stadt neu.
+
 ## D-035 Verkehr zeigt Ausbaustufen, nicht Wirtschaft
 Die Zahl der Fahrzeuge folgt fest aus den Gebäudestufen und hat keinen Einfluss auf Produktion oder Transport. **Warum:** Jeder Ausbau soll spürbar mehr Leben bringen. Eine echte Simulation einzelner Fahrzeuge widerspräche der ereignisbasierten Simulation.

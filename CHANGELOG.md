@@ -2,6 +2,19 @@
 
 Alle nennenswerten Änderungen. Format angelehnt an „Keep a Changelog“, Versionierung nach SemVer.
 
+## [0.9.0] – 2026-12-20
+
+### Hinzugefügt
+- **Städtenamen:** Jede Stadt hat einen erzeugten Namen im Klang ihres Volkes. Alle Städte lassen sich umbenennen und auf den ursprünglichen Namen zurücksetzen.
+- **Planet umbenennen:** Der bei der Gründung vergebene Name ist jederzeit änderbar (Stift neben dem Namen in der Übersicht).
+- **Wasserstädte:** Auf dem Meer entstehen Stadtteile aus Plattformen mit Brücken, runden Häusern, Türmen, Häfen, Gewächshäusern und Windrädern, dazu Algenfarmen und fahrende Boote. Auch Hauptstädte auf kleinen Inseln wachsen so aufs Wasser.
+- **Straßen in jeder Stadt** mit Laternen und Verkehr, dazu Landstraßen und Brücken zwischen den Städten.
+- **Anpassung an die Umgebung:** verschneite Dächer und Gewächshäuser auf kalten Welten, Solarfelder und Wände aus örtlichem Gestein auf trockenen, Luftfilter auf Gift- und Vulkanwelten, Parks in gemäßigtem Klima.
+- API: `POST /colonies/{id}/rename`, `POST /colonies/{id}/towns/{slot}/rename`; die Kolonieansicht enthält `towns`. Export und Import übernehmen die Namen.
+
+### Geändert
+- Die Hauptstadt ist eine bewohnte Stadt: Zwischen den Werken stehen Wohnblöcke. Noch unbebaute Plätze sind Wohngebiet, bis dort gebaut wird. Die Bauplätze liegen dafür weiter auseinander.
+
 ## [0.8.0] – 2026-12-20
 
 ### Hinzugefügt

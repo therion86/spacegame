@@ -557,6 +557,15 @@ final class Kernel
         });
 
         // ---------------- Kolonie aufgeben (prüft Heimatplanetenschutz)
+        $r->add('POST', "$api/colonies/{id}/rename", function (Request $req) {
+            $row = $this->ownColony($req->intParam('id'));
+            return Response::json(['name' => $this->app->colonies->rename((int) $row['id'], (string) ($req->json()['name'] ?? ''))]);
+        });
+        $r->add('POST', "$api/colonies/{id}/towns/{slot}/rename", function (Request $req) {
+            $row = $this->ownColony($req->intParam('id'));
+            $this->app->colonies->renameTown((int) $row['id'], $req->intParam('slot'), (string) ($req->json()['name'] ?? ''));
+            return Response::json(['towns' => $this->app->colonies->towns($row)]);
+        });
         $r->add('POST', "$api/colonies/{id}/abandon", function (Request $req) {
             $row = $this->ownColony($req->intParam('id'));
             $this->app->ownership->abandon((int) $row['id']);

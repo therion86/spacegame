@@ -13,6 +13,7 @@ use Aeternis\GameEngine\Content;
 use Aeternis\Infrastructure\Database\Database;
 use Aeternis\Simulation\EventQueue;
 use Aeternis\Simulation\GameClock;
+use Aeternis\Species\TownNames;
 use Aeternis\Stations\StationCatalog;
 use Aeternis\Stations\StationGeometry;
 use Aeternis\Stations\StationService;
@@ -79,6 +80,7 @@ final class SaveGameTransfer
                 'empire_ref' => (int) $c['empire_id'], 'coord' => $c['coord'], 'name' => $c['name'],
                 'is_homeworld' => (int) $c['is_homeworld'] === 1, 'founded_at' => (int) $c['founded_at'],
                 'last_settled_at' => (int) $c['last_settled_at'], 'development_stage' => (int) $c['development_stage'],
+                'town_names' => (object) array_column($this->db->fetchAll('SELECT slot, name FROM colony_towns WHERE colony_id = ? ORDER BY slot', [(int) $c['id']]), 'name', 'slot'),
                 'buildings' => array_column($this->db->fetchAll('SELECT building_id, level FROM building_instances WHERE colony_id = ?', [(int) $c['id']]), 'level', 'building_id'),
                 'resources' => $this->balances('colony', (int) $c['id']),
                 'build_orders' => array_map(static fn ($o) => [
@@ -307,6 +309,9 @@ final class SaveGameTransfer
                     'is_homeworld' => $c['is_homeworld'] ? 1 : 0, 'founded_at' => (int) $c['founded_at'] + $shift,
                     'last_settled_at' => (int) $c['last_settled_at'] + $shift, 'development_stage' => max(1, min(8, (int) $c['development_stage'])),
                 ]);
+                foreach ((array) ($c['town_names'] ?? []) as $slot => $name) {
+                    $this->db->insert('colony_towns', ['colony_id' => $colonyId, 'slot' => (int) $slot, 'name' => $name]);
+                }
                 foreach ((array) $c['buildings'] as $b => $lvl) {
                     $this->db->insert('building_instances', ['colony_id' => $colonyId, 'building_id' => $b, 'level' => (int) $lvl, 'enabled' => 1]);
                 }
@@ -601,6 +606,13 @@ final class SaveGameTransfer
                     $fail('mehrere Heimatplaneten');
                 }
                 $homeworldColonies[(int) $c['empire_ref']] = (string) $coord;
+            }
+            // Städtenamen (optional, ab 0.9.0)
+            foreach ((array) ($c['town_names'] ?? []) as $slot => $name) {
+                if (!is_int($slot) || $slot < 0 || $slot >= TownNames::MAX || !is_string($name)
+                    || mb_strlen($name) < 2 || mb_strlen($name) > 40 || preg_match('/[<>\x00-\x1F]/u', $name)) {
+                    $fail('Städtename');
+                }
             }
             foreach ((array) ($c['buildings'] ?? []) as $b => $lvl) {
                 if (!$this->content->hasBuilding((string) $b) || !is_int($lvl) || $lvl < 0 || $lvl > (int) $this->content->building((string) $b)['max_level']) {

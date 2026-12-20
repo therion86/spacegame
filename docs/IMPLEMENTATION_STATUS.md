@@ -1,6 +1,6 @@
 # Umsetzungsstand
 
-Stand: 2026-12-20, Version 0.8.0.
+Stand: 2026-12-20, Version 0.9.0.
 
 Legende: **Getestet** = implementiert und durch automatisierte Tests abgedeckt · **Implementiert** = vorhanden, nur manuell/indirekt geprüft · **In Entwicklung** · **Geplant** · **Fehlerhaft** · **Bewusst zurückgestellt**
 
@@ -31,7 +31,8 @@ Legende: **Getestet** = implementiert und durch automatisierte Tests abgedeckt �
 | Freie Heimatweltwahl inkl. Vorschlag | Getestet | E2E, `ApiTest::testSectorSuitabilityMatchesSystemEligibility` |
 | Sechs Spezies mit Modifikatoren und Bewohnbarkeit | Getestet | `EconomyTest`, `HomeworldGuardTest` |
 | WebGL-Planetenrenderer | Implementiert | E2E-Screenshots (Software-WebGL); keine Pixeltests |
-| Landschaft und Städte in 3D: Geländerelief, Natur je Planetentyp, Wohnhäuser je Volk, Nahansicht aller Städte | Getestet (Geometrie, Verteilung, Planetentypen); Optik und Navigation: Implementiert | `tests/js/terrain.test.mjs`, E2E; acht Ansichten und die Navigation mit nicht eingecheckten Playwright-Skripten geprüft |
+| Städtenamen erzeugt und änderbar, Planet umbenennen | Getestet | `TownNamesTest`, `ApiTest::testRenamePlanetAndTowns`, E2E |
+| Landschaft und Städte in 3D: Geländerelief, Natur je Planetentyp, Wohnhäuser je Volk, Straßen, Wasserstädte, Anpassung an die Umgebung, Nahansicht aller Städte | Getestet (Geometrie, Verteilung, Planetentypen); Optik und Navigation: Implementiert | `tests/js/terrain.test.mjs`, E2E; acht Ansichten und die Navigation mit nicht eingecheckten Playwright-Skripten geprüft |
 | Kolonieviertel: 3D-Gebäude je Stufe und Volk, Baustellen, Verkehr, Nahansicht, Gebäudekarten | Getestet (Geometrie, Bebauungsplan, Straßennetz, Verkehrsmenge, Nahansicht); Optik: Implementiert | `tests/js/colony.test.mjs`, `ArchitectureTest`, E2E; alle sechs Völker mit einem nicht eingecheckten Playwright-Skript begutachtet |
 | Lebende Planeten: Entwicklungswert, Siedlungen an Land und auf See, umweltabhängige Bebauung (Landgewinnung, Kuppeln, Solarparks, Eisstädte), Siedlungsstil je Volk (realistisch für Terraner), Seeplattformen mit Brücken, Hochhäuser mit Schatten und Warnlichtern, Stadtlichter, Felder, Straßen, Satelliten nach Satellitentechnik, Flugverkehr nach Flugkontrolle und fließender Nachtverkehr auf Autobahnen (Terraner), Orbitalring | Implementiert | `DevelopmentTest`, `SimulationTest::testStageUpCreatesNotificationAndViewShowsDevelopment`, `tests/js/settlements.test.mjs`; Optik visuell geprüft (Software-WebGL) |
 | Forschung: Technologiebaum (DAG-Prüfung), imperiumsweite Warteschlange, Forschungspunktevorrat, Boni, Freischaltungen, Flugkontrolle (5 Stufen, Voraussetzung der Raumfahrt) und Satellitentechnik (20 Stufen) mit sichtbarer Infrastruktur | Getestet | `TechTreeTest`, `ResearchTest`, `ApiTest::testResearchEndpoints`, E2E (Baumansicht) |

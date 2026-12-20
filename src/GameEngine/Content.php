@@ -215,6 +215,7 @@ final class Content
         \Aeternis\Ships\ShipCatalog::validate($this->ships, $this->technologies, $this->buildings, $this->resources);
         foreach ($this->species as $id => $sp) {
             \Aeternis\Species\Architecture::validate((string) $id, (array) ($sp['architecture'] ?? []));
+            \Aeternis\Species\TownNames::validate((string) $id, (array) ($sp['town_names'] ?? []));
         }
         \Aeternis\Stations\StationCatalog::validate($this->stationModules, $this->technologies, $this->resources, (array) ($this->balance['stations'] ?? []));
     }

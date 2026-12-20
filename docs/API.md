@@ -70,6 +70,8 @@ JSON über HTTP. Implementiert in `src/Http/Kernel.php`.
 | GET | `/colonies/{id}/shipyard` | Orbitalwerft: Stufe, Schiffstypen (Kosten und Bauzeit je Schiff, Kennwerte, `unmet`), Warteschlange, Hangar, Modifikatoren (siehe `SHIPS.md`) |
 | POST | `/ship-orders` | `colony_id`, `ship_id`, `quantity` (Ganzzahl 1–50) → 201 Auftrag. Fehler: `NO_SHIPYARD`, `REQUIREMENTS_NOT_MET`, `INVALID_QUANTITY`, `UNKNOWN_SHIP`, `QUEUE_FULL`, `INSUFFICIENT_RESOURCES` |
 | DELETE | `/ship-orders/{id}` | Letzten Werftauftrag stornieren: fertige Schiffe bleiben, begonnenes 75 %, übrige 100 % Erstattung |
+| POST | `/colonies/{id}/rename` | `name` (2–40 Zeichen): benennt den Planeten bzw. die Kolonie um. Antwort `{name}` |
+| POST | `/colonies/{id}/towns/{slot}/rename` | `name`: benennt die Stadt `slot` (0 = Hauptstadt … 7) um, leer = erzeugter Name. Antwort `{towns}` wie in der Kolonieansicht: `slot`, `name`, `custom` |
 | POST | `/colonies/{id}/abandon` | Kolonie aufgeben – für Heimatplaneten immer `403 HOMEWORLD_PROTECTED` |
 
 ### Flotten und Missionen (siehe `FLEETS.md`)

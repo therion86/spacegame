@@ -79,6 +79,34 @@ export function confirmDialog(title, text, okLabel = 'Bestätigen', danger = fal
   ]);
 }
 
+/**
+ * Dialog zum Umbenennen. Bleibt bei einer abgelehnten Eingabe offen und zeigt den Grund.
+ * @param {string} title @param {string} value aktueller Name
+ * @param {(name: string) => Promise<void>} save
+ * @param {{hint?: string, reset?: boolean}} o reset: Schaltfläche, die einen leeren Namen übergibt (erzeugter Name)
+ */
+export function renameDialog(title, value, save, { hint, reset = false } = {}) {
+  const input = h('input', { type: 'text', class: 'input', maxlength: 40, value, 'aria-label': title, style: { width: '100%' } });
+  const error = h('div', { class: 'bad', style: { marginTop: '8px' } });
+  const close = () => back.remove();
+  const submit = async (name, generated = false) => {
+    if (!generated && name.trim().length < 2) { error.textContent = 'Der Name muss 2–40 Zeichen lang sein.'; return; }
+    try { await save(name); close(); } catch (e) { error.textContent = e.message; }
+  };
+  const back = h('div', { class: 'modal-back', onclick: (e) => { if (e.target === back) close(); } },
+    h('form', { class: 'modal panel rename-dialog', onsubmit: (e) => { e.preventDefault(); submit(input.value); }, onkeydown: (e) => { if (e.key === 'Escape') close(); } },
+      h('div', { class: 'panel-head' }, title),
+      h('div', { class: 'panel-body' }, input, hint ? h('p', { class: 'faint', style: { margin: '8px 0 0' } }, hint) : null, error,
+        h('div', { class: 'row', style: { justifyContent: 'flex-end', marginTop: '16px' } },
+          reset ? h('button', { type: 'button', class: 'btn ghost', onclick: () => submit('', true) }, 'Ursprünglicher Name') : null,
+          h('button', { type: 'button', class: 'btn ghost', onclick: close }, 'Abbrechen'),
+          h('button', { type: 'submit', class: 'btn primary' }, 'Umbenennen')))));
+  document.body.append(back);
+  input.focus();
+  input.select();
+  return back;
+}
+
 /** Führt fn aus, sobald der Browser untätig ist (Fallback: nächster Tick). */
 export function whenIdle(fn) {
   if (typeof window.requestIdleCallback === 'function') return window.requestIdleCallback(fn, { timeout: 250 });

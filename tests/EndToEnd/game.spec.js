@@ -44,6 +44,23 @@ test('Neues Spiel → freie Heimatweltwahl → Gründung → Gebäudebau', async
     await expect(page.locator('.site-tip')).toContainText(/Stufe 1/, { timeout: 500 });
   }).toPass({ timeout: 45_000 });
   await page.screenshot({ path: 'screenshots/05b-colony.png' });
+  // Stadt und Planet umbenennen; ungültige Namen werden im Dialog abgelehnt
+  const cityName = page.locator('.town-switch .town-label strong');
+  const generated = await cityName.innerText();
+  expect(generated.length).toBeGreaterThan(2);
+  await page.locator('[data-action="town-rename"]').click();
+  await page.locator('.rename-dialog input').fill('x');
+  await page.locator('.rename-dialog button[type="submit"]').click();
+  await expect(page.locator('.rename-dialog .bad')).toContainText('2–40 Zeichen');
+  await page.screenshot({ path: 'screenshots/05c-rename.png' });
+  await page.locator('.rename-dialog input').fill('Prüfstadt');
+  await page.locator('.rename-dialog button[type="submit"]').click();
+  await expect(cityName).toHaveText('Prüfstadt');
+  await page.locator('[data-action="planet-rename"]').click();
+  await page.locator('.rename-dialog input').fill('Prüfwelt');
+  await page.locator('.rename-dialog button[type="submit"]').click();
+  await expect(page.locator('.overview-title .h1')).toHaveText('Prüfwelt');
+  await expect(page.locator('.colony-chip').first()).toContainText('Prüfwelt');
   await page.locator('.view-switch button', { hasText: 'Orbit' }).click();
   await expect(page.locator('.overview-stage')).not.toHaveClass(/near/);
 
@@ -131,6 +148,7 @@ test('Neues Spiel → freie Heimatweltwahl → Gründung → Gebäudebau', async
   // Neu laden: Zustand bleibt erhalten (serverseitig persistiert)
   await page.reload();
   await expect(page.locator('.topbar')).toBeVisible();
+  await expect(page.locator('.colony-chip').first()).toContainText('Prüfwelt');
 
   expect(errors, errors.join('\n')).toEqual([]);
 });

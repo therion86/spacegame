@@ -1,19 +1,19 @@
-// Umland der Kolonie: Geländerelief, Vegetation bzw. Gestein und Wohnstadt (docs/GRAPHICS.md).
+// Umland der Kolonie: Geländerelief und Vegetation bzw. Gestein; die Städte plant colonyCity.js (docs/GRAPHICS.md).
 // Reine Geometrie ohne Three.js. Alles folgt aus der Planet-DNA, der Lage der Bauplätze und dem
 // Entwicklungswert; gleiche Eingabe → gleiches Ergebnis. Längen in Planetenradien.
-import { fbm, ridged, snoise, settlementsFor, habitatFor } from './settlements.js';
+import { fbm, ridged, snoise, settlementsFor, habitatFor, landHeight } from './settlements.js';
 import { districtSites, frameAt, SITE_SCALE } from './colonyLayout.js';
 import { hash01 } from './colonyKit.js';
 
 /** Höchste Geländehöhe. */
 export const MAX_RELIEF = 0.062;
 const FLAT = SITE_SCALE * 1.4;   // ebener Streifen um die Bauplätze
-const LIFT = 0.0003;             // über der glatten Kugel, unter den Straßen
+export const LIFT = 0.0003;             // über der glatten Kugel, unter den Straßen
 const SPAN = Math.PI;            // das Polargitter reicht von der Hauptstadt bis zum Gegenpol
 
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
-const ss = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const ss = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+export const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /** Konvexe Hülle (Andrew) von Punkten [u, v], gegen den Uhrzeigersinn. */
 function hull(points) {
@@ -57,6 +57,29 @@ export function townsOf(dna, dev) {
 }
 
 /**
+ * Landstraßen: kürzestes Netz zwischen den gegründeten Städten, sofern die Strecke überwiegend über Land führt.
+ * @returns {Array<[number, number]>} Paare von Indizes in towns; die nähere Stadt am Netz zuerst
+ */
+export function townLinks(dna, towns) {
+  const sea = dna.visual?.sea_level ?? -1, joined = [0], out = [];
+  const gap = (a, b) => Math.hypot(...towns[a].p.map((x, j) => x - towns[b].p[j]));
+  const rest = towns.map((_, i) => i).slice(1);
+  while (rest.length) {
+    let best = null, bd = Infinity;
+    for (const a of joined) for (const b of rest) if (gap(a, b) < bd) { bd = gap(a, b); best = [a, b]; }
+    const [a, b] = best;
+    rest.splice(rest.indexOf(b), 1); joined.push(b);
+    let dry = 0;
+    for (let i = 0; i <= 24; i++) {
+      const q = towns[a].p.map((x, j) => x * (1 - i / 24) + towns[b].p[j] * i / 24), l = Math.hypot(...q);
+      if (landHeight(dna, q.map((x) => x / l)) > sea) dry++;
+    }
+    if (bd < 1.5 && dry >= 15 && !towns[b].sea) out.push(best);
+  }
+  return out;
+}
+
+/**
  * Gelände des ganzen Planeten als Polargitter um die Hauptstadt.
  * @param {object} dna
  * @param {Array<{id: string, asset: string}>} defs alle Gebäudetypen (legen die Bauplätze fest)
@@ -73,7 +96,12 @@ export function buildTerrain(dna, defs, { rings = 200, segments = 400, octaves =
   const cratered = dna.type === 'barren' || dna.type === 'dwarf';
   const flat = (p) => { const d = dot(p, c); return [dot(p, f.x) / d, dot(p, f.z) / d]; };
   const area = hull(list.map((s) => flat(s.p)));
-  const towns = townsOf(dna, dev).slice(1);
+  const all = townsOf(dna, dev), towns = all.slice(1);
+  // Trassen der Landstraßen: Abstand eines Punktes zum Großkreisbogen
+  const routes = townLinks(dna, all).map(([a, b]) => {
+    const p = all[a].p, q = all[b].p, n = [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]], l = Math.hypot(...n);
+    return { n: n.map((x) => x / l), m: p.map((x, j) => (x + q[j]) / Math.hypot(...p.map((y, k) => y + q[k]))), reach: Math.cos(Math.acos(Math.min(1, dot(p, q))) / 2 + 0.03) };
+  });
   const edge = (p) => (dot(p, c) > 0.3 ? hullDistance(area, ...flat(p)) : 9);   // Abstand zu den Bauplätzen
 
   /** Höhe über der Kugel, Höhe über dem Meeresspiegel und Stadtdichte an Richtung p. */
@@ -85,7 +113,7 @@ export function buildTerrain(dna, defs, { rings = 200, segments = 400, octaves =
     const above = h - sea;
     if (above <= 0) return { height: 0, above, city: 0 };
     const d = edge(p);
-    let city = ss(cityReach(dev) + FLAT, FLAT, d);
+    let city = ss(cityReach(dev) + FLAT, FLAT, d) * (0.3 + 0.4 * dev);
     const region = ss(-0.3, 0.3, fbm(p[0] * 3.1 + off[1], p[1] * 3.1 + off[2], p[2] * 3.1 + off[0], 2, 0.5));
     const crest = ridged(p[0] * 7.5 + off[2], p[1] * 7.5 + off[0], p[2] * 7.5 + off[1], 4);
     let height = 0.012 * clamp01(h - base) + 0.0035 * (1 + snoise(p[0] * 15 + off[0], p[1] * 15, p[2] * 15))
@@ -99,8 +127,9 @@ export function buildTerrain(dna, defs, { rings = 200, segments = 400, octaves =
       const far = Math.hypot(p[0] - s[0], p[1] - s[1], p[2] - s[2]);
       if (far > radius + 0.12) continue;
       height *= 1 - 0.9 * ss(radius + 0.12, radius, far);
-      city = Math.max(city, ss(radius, radius * 0.3, far) * 0.9);
+      city = Math.max(city, ss(radius, radius * 0.3, far) * 0.6);
     }
+    for (const { n: axis, m, reach } of routes) if (dot(p, m) > reach) height *= 1 - 0.9 * ss(0.055, 0.014, Math.abs(dot(p, axis)));
     // Ebene für Bauplätze, sanfte Strände
     height *= ss(FLAT, FLAT + 0.1, d) * ss(0, 0.07, above);
     return { height: Math.max(0, Math.min(MAX_RELIEF, height)), above, city };
@@ -157,7 +186,7 @@ export function buildTerrain(dna, defs, { rings = 200, segments = 400, octaves =
   return { center: c, frame: f, position, normal, land, index, sample, edge, dev };
 }
 
-// ------------------------------------------------------------ Bewuchs, Gestein, Häuser
+// ------------------------------------------------------------ Bewuchs und Gestein
 
 /** Naturformen je Planetentyp: [Modell, Anteil]. Bäume nur bei erträglicher Temperatur und Luft. */
 export function floraFor(dna) {
@@ -176,78 +205,36 @@ export function floraFor(dna) {
 }
 const FOREST = new Set(['conifer', 'tree', 'fungus']);
 const MODEL_SIZE = { tree: 0.0075, conifer: 0.008, cactus: 0.006, ice: 0.0085, basalt: 0.0085, vent: 0.011, fungus: 0.0085, shard: 0.009, boulder: 0.006 };
-const HOUSE_STEP = 0.0088;   // Parzellenraster der Wohnstadt
-
 const pickFrom = (table, x) => { for (const [k, w] of table) { if (x < w) return k; x -= w; } return table[0][0]; };
 
 /**
- * Verteilt Wohnhäuser und Bewuchs bzw. Gestein auf dem Gelände.
- * @param {{nature?: number, townNature?: number, houses?: number, townHouses?: number, filled?: boolean}} o
- *   Höchstzahlen für die Hauptstadt und für jede weitere Stadt; filled: ohne Kolonieviertel, die Wohnstadt füllt auch die Bauplätze (fremde Planeten)
- * @returns {Record<string, {p: number[], n: number[], d: number[], count: number}>} je Modell:
- *   p Fußpunkt, n Geländenormale, d (Drehung, Größe, Höhenfaktor, Helligkeit)
+ * Verteilt Bewuchs bzw. Gestein rund um jede Stadt, Wald in Gruppen.
+ * @param {{nature: number, townNature: number, towns: Array<object>, blocked: (p: number[]) => boolean}} o
+ *   Höchstzahlen für die Hauptstadt und jede weitere Stadt; blocked: Stelle ist bebaut
+ * @param {(model: string, p: number[], g: object, yaw: number, size: number, tall: number, shade: number) => void} put
  */
-export function scatter(dna, terrain, { nature = 2000, townNature = 500, houses = 1300, townHouses = 320, filled = false } = {}) {
-  const out = {}, seed = (dna.seed ?? 1) | 0, { center: c, frame: f, dev } = terrain;
-  const habitat = habitatFor(dna), v = dna.visual || {}, iceLine = 1 - (v.ice_caps ?? 0) * 0.85;
+export function plantNature(dna, terrain, { nature, townNature, towns, blocked }, put) {
+  const seed = (dna.seed ?? 1) | 0, v = dna.visual || {}, iceLine = 1 - (v.ice_caps ?? 0) * 0.85;
   const R = (i, k) => hash01(seed + i * 37 + k * 100003);
-  const put = (model, p, g, ...d) => {
-    const o = out[model] ||= { p: [], n: [], d: [], count: 0 }, r = 1 + LIFT + g.height;
-    o.p.push(p[0] * r, p[1] * r, p[2] * r); o.n.push(...g.normal); o.d.push(...d);
-    o.count++;
-  };
-  const toward = (o, fr, u, w) => { const q = [0, 1, 2].map((j) => o[j] + fr.x[j] * u + fr.z[j] * w), l = Math.hypot(...q); return q.map((x) => x / l); };
-
-  // --- Wohnstadt: Parzellen im Straßenraster, außen lockerer und niedriger
-  const cell = (p) => p.map((x) => Math.round(x / HOUSE_STEP)).join();
-  const grid = (town, o, fr, reach, density, marine, max) => {
-    const n = Math.ceil(reach / HOUSE_STEP), plots = [];
-    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
-      if (i % 4 === 0 || j % 5 === 0) continue;                       // Straßen zwischen den Blöcken
-      const p = toward(o, fr, i * HOUSE_STEP, j * HOUSE_STEP), g = terrain.sample(p), m = density(p, g, Math.hypot(i, j) * HOUSE_STEP);
-      const id = town * 1000003 + (i + 200) * 401 + j + 200;
-      if (m <= 0 || R(id, 1) > 0.12 + 0.95 * m) continue;
-      if ((g.above < 0.012) !== marine) continue;
-      if ((g.height > MAX_RELIEF * 0.42 || dot(g.normal, p) < 0.94)) continue;   // nicht auf Gipfeln und Steilhängen
-      if (Math.abs(p[1]) > iceLine && !habitat.iceWorld) continue;
-      plots.push({ p, g, m, id, fr, rank: m + R(id, 5) * 0.5 });
-    }
-    return plots.sort((a, b) => b.rank - a.rank).slice(0, max);
-  };
-  const towns = townsOf(dna, dev);
-  const plots = grid(0, c, f, 0.25 + cityReach(dev), (p, g) => (filled || terrain.edge(p) > SITE_SCALE * 1.25 ? g.city : 0), towns[0].sea, houses);
-  towns.slice(1).forEach(({ p: o, radius, sea }, i) => {
-    plots.push(...grid(i + 1, o, frameAt(o), radius, (p, g, d) => (terrain.edge(p) > SITE_SCALE * 1.25 ? ss(radius, radius * 0.15, d) * 0.85 : 0), sea, townHouses));
-  });
-  const taken = new Set();
-  for (const { p, g, m, id, fr } of plots) {
-    taken.add(cell(p));
-    const tall = m * (0.3 + 0.7 * dev), x = R(id, 2);
-    const model = habitat.domes ? (x < 0.75 ? 'habitat' : 'house') : (x < tall * 0.35 ? 'tower' : (x < 0.15 + tall * 0.9 ? 'block' : 'house'));
-    const local = frameAt(p), yaw = Math.atan2(dot(fr.x, local.z), dot(fr.x, local.x));   // parallel zum Straßenraster des Ortes
-    put(model, p, g, yaw + (R(id, 3) < 0.5 ? 0 : Math.PI / 2), SITE_SCALE * (0.85 + R(id, 4) * 0.35), 0.75 + R(id, 5) * 0.4 + tall * 0.4, 0.8 + R(id, 6) * 0.35);
-  }
-
-  // --- Natur: um jede Stadt, zu ihr hin dichter, Wald in Gruppen
   const flora = floraFor(dna), wooded = flora.some(([k]) => FOREST.has(k)), off = v.noise_offset || [0, 0, 0];
   const plant = (o, fr, reach, max, first) => {
-   let placed = 0;
-   for (let i = first; i < first + max * 6 && placed < max; i++) {
-    const r = Math.tan(0.02 + reach * R(i, 11) ** 0.8), a = R(i, 12) * Math.PI * 2, p = toward(o, fr, r * Math.cos(a), r * Math.sin(a));
-    const g = terrain.sample(p);
-    if (g.above < 0.02 || (!filled && terrain.edge(p) < SITE_SCALE * 1.3) || taken.has(cell(p)) || R(i, 13) < g.city * 0.75) continue;
-    const group = fbm(p[0] * 9 + off[1], p[1] * 9 + off[2], p[2] * 9 + off[0], 2, 0.5), high = g.height / MAX_RELIEF;
-    let model = Math.abs(p[1]) > iceLine ? (R(i, 14) < 0.7 ? 'ice' : 'boulder') : pickFrom(flora, R(i, 14));
-    if (FOREST.has(model)) {
-      if (high > 0.55) model = 'boulder';                             // oberhalb der Baumgrenze
-      else if (R(i, 15) > ss(-0.15, 0.25, group) + 0.05) continue;
-      else if (model === 'tree' && high > 0.3) model = 'conifer';
-    } else if (R(i, 15) > (wooded ? 0.5 : 0.25) + ss(-0.1, 0.4, group) * 0.5) continue;
-    put(model, p, g, R(i, 17) * Math.PI * 2, MODEL_SIZE[model] * (0.6 + 0.75 * R(i, 16) ** 1.5), 0.8 + R(i, 18) * 0.5, 0.72 + R(i, 19) * 0.5);
-    placed++;
-   }
+    let placed = 0;
+    for (let i = first; i < first + max * 6 && placed < max; i++) {
+      const r = Math.tan(0.02 + reach * R(i, 11) ** 0.8), a = R(i, 12) * Math.PI * 2, u = r * Math.cos(a), w = r * Math.sin(a);
+      const q = [0, 1, 2].map((j) => o[j] + fr.x[j] * u + fr.z[j] * w), l = Math.hypot(...q), p = q.map((x) => x / l);
+      const g = terrain.sample(p);
+      if (g.above < 0.02 || blocked(p) || R(i, 13) < g.city * 0.6) continue;
+      const group = fbm(p[0] * 9 + off[1], p[1] * 9 + off[2], p[2] * 9 + off[0], 2, 0.5), high = g.height / MAX_RELIEF;
+      let model = Math.abs(p[1]) > iceLine ? (R(i, 14) < 0.7 ? 'ice' : 'boulder') : pickFrom(flora, R(i, 14));
+      if (FOREST.has(model)) {
+        if (high > 0.55) model = 'boulder';                             // oberhalb der Baumgrenze
+        else if (R(i, 15) > ss(-0.15, 0.25, group) + 0.05) continue;
+        else if (model === 'tree' && high > 0.3) model = 'conifer';
+      } else if (R(i, 15) > (wooded ? 0.5 : 0.25) + ss(-0.1, 0.4, group) * 0.5) continue;
+      put(model, p, g, R(i, 17) * Math.PI * 2, MODEL_SIZE[model] * (0.6 + 0.75 * R(i, 16) ** 1.5), 0.8 + R(i, 18) * 0.5, 0.72 + R(i, 19) * 0.5);
+      placed++;
+    }
   };
-  plant(c, f, 0.62, nature, 0);
+  plant(towns[0].p, terrain.frame, 0.62, nature, 0);
   towns.slice(1).forEach(({ p, radius }, i) => plant(p, frameAt(p), radius + 0.2, townNature, (i + 1) * 1000003));
-  return out;
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Aeternis\Domain\Colony;
 
+use Aeternis\Application\WorldService;
 use Aeternis\Buildings\BuildingRules;
 use Aeternis\Domain\GameException;
 use Aeternis\Economy\ColonyContext;
@@ -16,6 +17,7 @@ use Aeternis\Infrastructure\Database\Database;
 use Aeternis\Research\VisibleInfrastructure;
 use Aeternis\Species\Habitability;
 use Aeternis\Species\Modifiers;
+use Aeternis\Species\TownNames;
 use Aeternis\Universe\Coordinate;
 use Aeternis\Universe\UniverseGenerator;
 
@@ -224,6 +226,52 @@ final class ColonyService
             'fields' => ['used' => $this->rules->fieldsUsed($levels), 'total' => (int) $planet['fields']],
             'habitability' => $habit,
             'planet' => $planet,
+            'towns' => $this->towns($row),
         ];
+    }
+
+    // ------------------------------------------------------------------ Namen
+
+    /**
+     * Namen aller möglichen Städte in Gründungsreihenfolge (0 = Hauptstadt). Wie viele davon schon
+     * gegründet sind, folgt aus dem Entwicklungswert und wird erst bei der Darstellung entschieden.
+     * @param array<string, mixed> $row
+     * @return list<array{slot: int, name: string, custom: bool}>
+     */
+    public function towns(array $row): array
+    {
+        $own = $this->townNames((int) $row['id']);
+        $out = [];
+        foreach (TownNames::generate((int) $row['body_seed'], $this->content->speciesDef((string) $row['species_id'])['town_names']) as $slot => $name) {
+            $out[] = ['slot' => $slot, 'name' => $own[$slot] ?? $name, 'custom' => isset($own[$slot])];
+        }
+        return $out;
+    }
+
+    /** @return array<int, string> vom Spieler vergebene Städtenamen */
+    public function townNames(int $colonyId): array
+    {
+        return array_column($this->db->fetchAll('SELECT slot, name FROM colony_towns WHERE colony_id = ? ORDER BY slot', [$colonyId]), 'name', 'slot');
+    }
+
+    /** Benennt den besiedelten Planeten um; Besitz und Schutz bleiben unberührt. */
+    public function rename(int $colonyId, string $name): string
+    {
+        $name = WorldService::text($name, 'name', 2, 40);
+        $this->db->transaction(fn (Database $db) => $db->execute('UPDATE colonies SET name = ? WHERE id = ?', [$name, $colonyId]));
+        return $name;
+    }
+
+    /** Benennt eine Stadt um; ein leerer Name stellt den erzeugten Namen wieder her. */
+    public function renameTown(int $colonyId, int $slot, string $name): void
+    {
+        if ($slot < 0 || $slot >= TownNames::MAX) {
+            throw new GameException('NOT_FOUND', 'Stadt nicht gefunden.', 404);
+        }
+        $reset = trim($name) === '';
+        $name = $reset ? '' : WorldService::text($name, 'name', 2, 40);
+        $this->db->transaction(fn (Database $db) => $reset
+            ? $db->execute('DELETE FROM colony_towns WHERE colony_id = ? AND slot = ?', [$colonyId, $slot])
+            : $db->execute('INSERT INTO colony_towns (colony_id, slot, name) VALUES (?, ?, ?) ON CONFLICT (colony_id, slot) DO UPDATE SET name = excluded.name', [$colonyId, $slot, $name]));
     }
 }
