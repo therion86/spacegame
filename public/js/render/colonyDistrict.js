@@ -6,12 +6,10 @@
 // alles im Vertex-Shader über die Zeit.
 import * as THREE from 'three';
 import { buildingModel, scaffoldModel, craneModel, vehicleModel, trafficUnits, padHeight, hash01, hashText, rgb } from './colonyKit.js';
-import { addTransit, meshData, hoverOf, transitStyle, stageOf } from './colonyTransit.js';
+import { hoverOf, transitStyle, stageOf } from './colonyTransit.js';
 import { districtSites, roadTree, frameAt, angle, SITE_SCALE as S } from './colonyLayout.js';
 
 const GROW_SECONDS = 1.8;  // Dauer der Aufbauanimation nach einem Ausbau
-const ROAD_WIDTH = 0.0024; // halbe Straßenbreite
-const ROAD_LIFT = 1.0007;
 export const VEHICLE = 0.0021;     // Fahrzeuglänge
 const RISE = 1.25;         // Überhöhung, damit Gebäude auch aus dem Orbit Kontur haben
 const PUFFS = 5;           // Rauchballen je Quelle
@@ -196,25 +194,6 @@ function place(out, kit, site, born) {
   }
 }
 
-/** Höhe der Werksstraße an einem Platz: an Land auf dem Boden, im Wasser auf Höhe der Plattform. */
-const roadLevel = (site) => (site.water ? 1 + padHeight(true) * S * RISE + 0.0002 : ROAD_LIFT);
-
-/** Werksstraße zwischen zwei Plätzen im Verkehrssystem des Volkes. */
-function road(out, from, to, style) {
-  const SEG = 10, [a, b] = [from, to].map((s) => new THREE.Vector3(...s.p).multiplyScalar(roadLevel(s))), way = { left: [], right: [], lit: true };
-  const side = new THREE.Vector3().crossVectors(new THREE.Vector3().subVectors(b, a), a).normalize();
-  for (let i = 0; i <= SEG; i++) {
-    const s = i / SEG, p = new THREE.Vector3().lerpVectors(a, b, s).normalize().multiplyScalar(a.length() * (1 - s) + b.length() * s);
-    way.left.push(p.clone().addScaledVector(side, ROAD_WIDTH).toArray()); way.right.push(p.clone().addScaledVector(side, -ROAD_WIDTH).toArray());
-  }
-  const data = addTransit(meshData(), way, style), n = data.position.length / 3;
-  for (const k of ['position', 'normal', 'aCol', 'aGlow']) for (const x of data[k]) out[k].push(x);
-  for (let i = 0; i < n; i++) {
-    const p = data.position.slice(i * 3, i * 3 + 3), l = Math.hypot(...p);
-    out.aBase.push(p[0] / l * ROAD_LIFT, p[1] / l * ROAD_LIFT, p[2] / l * ROAD_LIFT); out.uv.push(0, 0); out.aBorn.push(0);
-  }
-}
-
 const geometryFrom = (out, sizes) => {
   const g = new THREE.BufferGeometry();
   for (const [k, n] of Object.entries(sizes)) g.setAttribute(k, new THREE.Float32BufferAttribute(out[k], n));
@@ -319,13 +298,12 @@ export function buildDistrict(dna, shared, { defs, style: full, shadows = true }
     }
     const parent = roadTree(sites, [...shown]);
     pairs = Object.entries(parent).filter(([, p]) => p).map(([id, p]) => [sites[id].p, sites[p].p]);
-    for (const [id, p] of Object.entries(parent)) if (p) road(out, sites[id], sites[p], style);
     if (out.position.length) {
       const geo = geometryFrom(out, SIZES);
       add(new THREE.Mesh(geo, mat));
       if (shadows) { const m = new THREE.Mesh(geo, shadowMat); m.renderOrder = 1; add(m); }
     }
-    buildTraffic(lv, parent);
+    buildTraffic(lv);
     if (puffs.length) {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(puffs.flatMap((q) => q.p), 3));
@@ -337,25 +315,18 @@ export function buildDistrict(dna, shared, { defs, style: full, shadows = true }
     return true;
   }
 
-  function buildTraffic(lv, parent) {
+  function buildTraffic(lv) {
     const ids = Object.keys(lv), a = [], b = [], m = [];
-    const kinds = { road: 0, yard: 1, drone: 2, shuttle: 3 };
+    // Fahrzeuge der Werksstraßen fahren in der Stadtplanung (colonyCity.js), hier bleiben sie auf dem Werksgelände
+    const kinds = { road: 1, yard: 1, drone: 2, shuttle: 3 };
     for (const id of ids) {
       const s = sites[id], seed = hashText(id);
-      // Straßen bis zum Verwaltungssitz; der Sitz selbst nutzt die Straßen seiner Nachbarn
-      const edges = [];
-      for (let c = id; parent[c]; c = parent[c]) edges.push([c, parent[c]]);
-      if (!edges.length) for (const [c, p] of Object.entries(parent)) if (p === id) edges.push([c, p]);
       trafficUnits(lv[id]).forEach((type, i) => {
         const r = (k) => hash01(seed + i * 101 + k * 7919);
         let kind = kinds[type], from = s.p, to, speed, w;
         const others = ids.filter((o) => o !== id);
         if (kind === 2 && !others.length) kind = 1;
-        if (kind === 0 && !edges.length) kind = 1;
-        if (kind === 0) {
-          const e = edges[Math.floor(r(1) * edges.length)];
-          [from, to] = e.map((x) => sites[x].p.map((v) => v * roadLevel(sites[x]))); speed = 0.028 + r(2) * 0.03; w = ROAD_WIDTH * 0.45;
-        } else if (kind === 1) {
+        if (kind === 1) {
           const radius = [0.45, 0.65, 0.83, 1.0][Math.floor(r(1) * 4)] * S;
           to = [0, 1, 2].map((k) => s.p[k] + s.frame.x[k] * radius); speed = (0.02 + r(2) * 0.04) * (r(3) < 0.5 ? -1 : 1); w = (padHeight(s.water) + 0.003) * S * RISE;
         } else if (kind === 2) {

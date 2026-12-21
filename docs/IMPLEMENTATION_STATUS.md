@@ -1,6 +1,6 @@
 # Umsetzungsstand
 
-Stand: 2026-12-20, Version 0.10.0.
+Stand: 2026-12-20, Version 0.10.1.
 
 Legende: **Getestet** = implementiert und durch automatisierte Tests abgedeckt · **Implementiert** = vorhanden, nur manuell/indirekt geprüft · **In Entwicklung** · **Geplant** · **Fehlerhaft** · **Bewusst zurückgestellt**
 

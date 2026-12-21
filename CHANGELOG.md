@@ -2,6 +2,13 @@
 
 Alle nennenswerten Änderungen. Format angelehnt an „Keep a Changelog“, Versionierung nach SemVer.
 
+## [0.10.1] – 2026-12-21
+
+### Behoben
+- **Werksstraßen über Wasser:** Die Straßen zwischen den Gebäuden der Hauptstadt lagen als gerade Linien unter der Wasseroberfläche oder im Hügel. Sie folgen jetzt dem Gelände, führen über Wasser als Brücke mit Pfeilern und steigen auf die Höhe der Plattformen an. Werksplattformen im Meer, etwa das Tanklager, sind dadurch sichtbar angeschlossen.
+- **Fahrzeuge wenden nicht mehr an jeder Ecke.** Sie fahren Routen durch das ganze Netz und biegen an Kreuzungen ab, statt auf einem einzelnen Straßenzug hin und her zu pendeln.
+- **Keine Fahrzeuge mehr im Boden:** Fahrzeuge folgen der gebauten Fahrbahnhöhe. Fahrbahnen sind feiner unterteilt und sinken auch über Kuppen nicht unter das Gelände.
+
 ## [0.10.0] – 2026-12-20
 
 ### Hinzugefügt

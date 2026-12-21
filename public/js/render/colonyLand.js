@@ -214,12 +214,12 @@ export function buildLand(dna, uniforms, { defs, style: full, quality = 'medium'
       g.instanceCount = blobs.h.length / 2;
       add(g, blobMat, 1);
     }
-    halos(plan, next, links);
+    halos(plan, next);
     traffic(plan.lanes);
   }
 
   /** Nachtlichter an allem, was bewohnt, befahren oder in Betrieb ist. */
-  function halos({ items, roads }, pads, links) {
+  function halos({ items, roads }, pads) {
     const position = [], data = [], window = rgb(style.window), lamp = style.transit === 'road' ? window : rgb(style.light);
     const put = (p, lift, color, size, power = 1) => { const l = Math.hypot(...p), k = (l + lift) / l; position.push(p[0] * k, p[1] * k, p[2] * k); data.push(color[0] * power, color[1] * power, color[2] * power, size); };
     const along = (pts) => {
@@ -227,7 +227,6 @@ export function buildLand(dna, uniforms, { defs, style: full, quality = 'medium'
       pts.forEach((p, i) => { if (i) gap += Math.hypot(...p.map((x, j) => x - pts[i - 1][j])); if (gap >= HALO_GAP) { gap = 0; put(p, 0.0016, lamp, 0.0095, 0.7); } });
     };
     for (const r of roads) if (!r.disc) along(r.left.map((a, i) => a.map((x, j) => (x + r.right[i][j]) / 2)));
-    for (const [a, b] of links) along(Array.from({ length: 24 }, (_, i) => { const q = a.map((x, j) => x + (b[j] - x) * i / 23), l = Math.hypot(...q); return q.map((x) => x / l * 1.001); }));
     for (const [model, o] of Object.entries(items)) {
       const home = HOUSES.includes(model) || model === 'pod' || model === 'spire', works = ['dock', 'greenhouse', 'filter'].includes(model);
       if (!home && !works) continue;

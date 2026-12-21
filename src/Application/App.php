@@ -33,7 +33,7 @@ use Aeternis\Universe\UniverseGenerator;
  */
 final class App
 {
-    public const VERSION = '0.10.0';
+    public const VERSION = '0.10.1';
 
     public readonly string $root;
     public readonly Database $db;

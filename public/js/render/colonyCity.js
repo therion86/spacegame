@@ -3,7 +3,7 @@
 // den bebauten Plätzen des Kolonieviertels. Längen in Planetenradien.
 import { habitatFor } from './settlements.js';
 import { frameAt, SITE_SCALE as S } from './colonyLayout.js';
-import { hash01 } from './colonyKit.js';
+import { hash01, padHeight } from './colonyKit.js';
 import { LIFT, MAX_RELIEF, ss, dot, townsOf, townLinks, plantNature } from './colonyTerrain.js';
 
 const STEP = 0.0088;                 // Parzellenraster
@@ -15,6 +15,8 @@ const RIM_IN = PAD - 0.88 * S;       // so weit ragen Straßen auf den Platz, da
 export const DECK = 0.1 * S;         // Höhe der Plattformdecks über dem Wasser
 const DECK_R = 0.8 * S, DECK_GAP = 0.049, RING = 0.66 * S;   // Halbmesser, Abstand und Ringstraße der Plattformen
 export const LANE_POINTS = 64;       // Stützpunkte je Verkehrsweg
+const PAD_TOP = padHeight(true) * S * 1.25;   // Oberkante der Werksplattformen im Wasser (RISE in colonyDistrict.js)
+const TOUCH = 0.0036;                // so nah kommen sich verbundene Fahrbahnen
 
 const norm = (q) => { const l = Math.hypot(...q); return q.map((x) => x / l); };
 const toward = (o, fr, u, w) => norm([0, 1, 2].map((j) => o[j] + fr.x[j] * u + fr.z[j] * w));
@@ -77,24 +79,26 @@ export function planCity(dna, terrain, { nature = 2000, townNature = 500, houses
       const s = norm([p[1] * t[2] - p[2] * t[1], p[2] * t[0] - p[0] * t[2], p[0] * t[1] - p[1] * t[0]]);
       for (const [out, e] of [[left, 1], [right, -1]]) {
         const q = norm([0, 1, 2].map((j) => p[j] + s[j] * half * e));
-        out.push(q.map((x) => x * (1 + LIFT + height(q, i))));
+        out.push(q.map((x) => x * (1 + LIFT + Math.max(height(q, i), height(p, i)))));   // Kante nie unter der Mitte (Kuppen)
       }
     });
     roads.push({ left, right, path: pts, lit, disc });
   };
-  const lane = (pts, height, boat = false, loop = false) => {
-    // Auf eine feste Punktzahl gleichen Abstands bringen
+  /** Verkehrsweg aus Punkten im Raum, auf eine feste Punktzahl gleichen Abstands gebracht. */
+  const route3 = (pts, boat = false, loop = false) => {
     const acc = [0];
     for (let i = 1; i < pts.length; i++) acc.push(acc[i - 1] + dist(pts[i], pts[i - 1]));
     const length = acc[acc.length - 1], points = [];
     for (let k = 0, i = 0; k < LANE_POINTS; k++) {
       const s = length * k / (LANE_POINTS - 1);
       while (i < pts.length - 2 && acc[i + 1] < s) i++;
-      const f = Math.min(1, (s - acc[i]) / (acc[i + 1] - acc[i] || 1)), p = norm([0, 1, 2].map((j) => pts[i][j] * (1 - f) + pts[i + 1][j] * f));
-      points.push(p.map((x) => x * (1 + LIFT + height(p, f < 0.5 ? i : i + 1))));
+      const f = Math.min(1, (s - acc[i]) / (acc[i + 1] - acc[i] || 1));
+      points.push([0, 1, 2].map((j) => pts[i][j] * (1 - f) + pts[i + 1][j] * f));
     }
     lanes.push({ points, loop, boat, length });
   };
+  /** Verkehrsweg entlang der Richtungen pts; height liefert die Höhe je Punkt. */
+  const lane = (pts, height, boat = false, loop = false) => route3(pts.map((p, i) => p.map((x) => x * (1 + LIFT + height(p, i)))), boat, loop);
   /** Geglättete Höhen eines Weges: am Boden knapp darüber, über Wasser auf Brückenhöhe. */
   const level = (pts, lift) => {
     const rise = pts.map((p) => { const g = terrain.sample(p); return g.above < 0.006 ? Math.max(DECK + 0.0003, g.height + lift) : g.height + lift; });
@@ -328,7 +332,8 @@ export function planCity(dna, terrain, { nature = 2000, townNature = 500, houses
       let pts = path.map((c) => look(c).p);
       // Ecken runden, dann fein unterteilen
       for (let k = 0; k < 2 && pts.length > 2; k++) pts = [pts[0], ...pts.slice(0, -1).flatMap((p, i) => [0.25, 0.75].map((f) => norm([0, 1, 2].map((j) => p[j] * (1 - f) + pts[i + 1][j] * f)))), pts[pts.length - 1]];
-      pts = pts.flatMap((p, i) => (i ? [0.5, 1].map((f) => norm([0, 1, 2].map((j) => pts[i - 1][j] * (1 - f) + p[j] * f))) : [p]));
+      const split = (a, b) => { const n = Math.max(2, Math.ceil(dist(a, b) / 0.0015)); return Array.from({ length: n }, (_, k) => norm([0, 1, 2].map((j) => a[j] * (1 - (k + 1) / n) + b[j] * (k + 1) / n))); };
+      pts = pts.flatMap((p, i) => (i ? split(pts[i - 1], p) : [p]));
       // Enden genau auf den Rand von Plattform oder Werksplatz bzw. auf die Landstraße setzen
       for (const c of [path[0], path[path.length - 1]]) {
         const hidden = inner(c), start = c === path[0];
@@ -345,7 +350,6 @@ export function planCity(dna, terrain, { nature = 2000, townNature = 500, houses
       if (pts.length > 1) {
         const rise = level(pts, STREET_LIFT);
         pave(pts, STREET, (_, i) => rise[i]);
-        if (pts.length > 10) lane(pts, (_, f) => rise[f]);
         pts.forEach((p, i) => { take(p, STREET + 0.004); if (i % 8 === 4 && terrain.sample(p).above < -0.004) put('pier', p, { height: 0 }, yawTo(p, pts[i].map((x, j) => x - pts[i - 1][j])), S * 0.8); });
       }
       path.forEach((c, i) => { if (i) join(owner.get(path[0]), owner.get(c) ?? owner.get(path[0])); claim(c, owner.get(path[0])); });
@@ -370,15 +374,16 @@ export function planCity(dna, terrain, { nature = 2000, townNature = 500, houses
     });
 
     // Straßenzüge bauen
-    for (const [step, size] of [[1, BLOCK_U], [W, BLOCK_V]]) for (const c of streets) {
+    for (const step of [1, W]) for (const c of streets) {
       if (streets.has(c - step) || !streets.has(c + step)) continue;
       const run = [];
       for (let x = c; streets.has(x); x += step) run.push(look(x).p);
       const tip = (p) => ends.find(([q]) => q === p)?.[1], a = tip(run[0]), b = tip(run[run.length - 1]);
       if (a && dot(a.map((x, j) => x - run[0][j]), run[1].map((x, j) => x - run[0][j])) < 0) run.unshift(a);
       if (b && dot(b.map((x, j) => x - run[run.length - 1][j]), run[run.length - 2].map((x, j) => x - run[run.length - 1][j])) < 0) run.push(b);
-      pave(run, STREET, height);
-      if (run.length > size + 1) lane(run, height);
+      // Fein unterteilt, damit die Fahrbahn auch über Kuppen nicht unter das Gelände sinkt
+      const fine = run.flatMap((p, i) => (i ? [1 / 3, 2 / 3, 1].map((f) => (f === 1 ? p : norm(p.map((x, j) => run[i - 1][j] * (1 - f) + x * f)))) : [p]));
+      pave(fine, STREET, height);
       run.forEach((p) => take(p, STREET + 0.004));
     }
     for (const c of streets) {
@@ -440,8 +445,25 @@ export function planCity(dna, terrain, { nature = 2000, townNature = 500, houses
     if (pts.length < 4) continue;
     const rise = level(pts, HIGHWAY_LIFT);
     pave(pts, HIGHWAY, (_, i) => rise[i]);
+    roads[roads.length - 1].highway = true;
     lane(pts, (_, i) => rise[i]);
     pts.forEach((p, i) => { if (i % 8 === 4 && terrain.sample(p).above < 0) put('pier', p, { height: 0 }, yawTo(p, pts[i].map((x, j) => x - pts[i - 1][j])), S); });
+  }
+
+  // Werksstraßen zwischen den bebauten Plätzen: über Wasser als Brücke, an Plattformen im Wasser auf Deckhöhe
+  for (const pts0 of links) {
+    const [a, b] = [pts0[0], pts0[pts0.length - 1]], wet = [a, b].map((s) => built.find((x) => x.p === s)?.water);
+    const inner = (s) => (p) => dist(p, s) < PAD - RIM_IN;
+    let pts = arc(a, b, Math.max(8, Math.ceil(dist(a, b) / 0.0015)));
+    const k0 = pts.findIndex((p) => !inner(a)(p)), k1 = pts.length - 1 - [...pts].reverse().findIndex((p) => !inner(b)(p));
+    if (k0 < 1 || k1 >= pts.length - 1 || k1 <= k0) continue;
+    pts = [cut(pts[k0], pts[k0 - 1], inner(a)), ...pts.slice(k0, k1 + 1), cut(pts[k1], pts[k1 + 1], inner(b))];
+    const rise = level(pts, STREET_LIFT), n = pts.length;
+    rise.forEach((h, i) => {
+      for (const [end, k] of [[0, i], [1, n - 1 - i]]) if (wet[end]) rise[i] = Math.max(rise[i], (PAD_TOP + 0.0002) * Math.max(0, 1 - k / 6));
+    });
+    pave(pts, HIGHWAY, (_, i) => rise[i]);
+    pts.forEach((p, i) => { if (i % 8 === 4 && terrain.sample(p).above < 0) put('pier', p, { height: 0 }, yawTo(p, pts[i].map((x, j) => x - pts[i - 1][j])), S * 0.8); });
   }
 
   // Wendeplätze an Straßenenden, die auf keinen anderen Weg und keinen Werksplatz treffen
@@ -452,6 +474,40 @@ export function planCity(dna, terrain, { nature = 2000, townNature = 500, houses
   for (const p of turning) {
     const f = frameAt(p), ring = Array.from({ length: 13 }, (_, i) => toward(p, f, Math.cos(i * Math.PI / 6) * 0.0018, Math.sin(i * Math.PI / 6) * 0.0018));
     pave(ring, 0.0018, ground(STREET_LIFT), false, true);
+  }
+
+  // --- Stadtverkehr: Fahrten durch das zusammenhängende Netz, an Kreuzungen wird abgebogen.
+  //     Die Punkte sind die Fahrbahnmitten, Fahrzeuge folgen also genau der gebauten Höhe.
+  const net = roads.filter((r) => !r.disc && !r.highway).map((r) => r.left.map((l, i) => l.map((x, j) => (x + r.right[i][j]) / 2)));
+  const G = 0.004, grid = new Map(), gk = (p) => p.map((x) => Math.floor(x / G));
+  net.forEach((m, r) => m.forEach((p, i) => { const k = gk(p).join(); if (!grid.has(k)) grid.set(k, []); grid.get(k).push([r, i]); }));
+  const junction = (r, i) => {
+    const p = net[r][i], [x, y, z] = gk(p), out = [];
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
+      for (const [s, j] of grid.get(`${x + a},${y + b},${z + c}`) || []) if (s !== r && dist(p, net[s][j]) < TOUCH) out.push([s, j]);
+    }
+    return out;
+  };
+  const sizes = net.map((m) => m.reduce((a, p, i) => a + (i ? dist(p, m[i - 1]) : 0), 0)), total = sizes.reduce((a, b) => a + b, 0);
+  for (let w = 0, count = Math.min(360, Math.ceil(total / 0.07)); w < count; w++) {
+    let k = 0;
+    const rr = () => R(w + 900001, 200 + k++);
+    let pick = rr() * total, r = 0;
+    while (r < net.length - 1 && pick > sizes[r]) pick -= sizes[r++];
+    let i = Math.floor(rr() * net[r].length), dir = rr() < 0.5 ? 1 : -1, prev = -1, len = 0;
+    const pts = [net[r][i]], target = 0.08 + rr() * 0.14;
+    for (let guard = 0; guard < 3000 && len < target; guard++) {
+      const end = i + dir < 0 || i + dir >= net[r].length, options = junction(r, i).filter(([s]) => s !== prev && s !== r);
+      if (options.length && (end || rr() < 0.3)) {
+        const [s, t] = options[Math.floor(rr() * options.length)], n = net[s].length;
+        prev = r; r = s; i = t;
+        dir = t === 0 ? 1 : (t === n - 1 ? -1 : (rr() < 0.5 ? 1 : -1));
+      } else if (end) break;
+      else { i += dir; prev = -1; }
+      len += dist(net[r][i], pts[pts.length - 1]);
+      pts.push(net[r][i]);
+    }
+    if (len > 0.015 && pts.length > 3) route3(pts);
   }
 
   plantNature(dna, terrain, { nature, townNature, towns, blocked: (p) => taken(p) || !free(p, 0.003) }, put);

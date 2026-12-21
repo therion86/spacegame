@@ -17,7 +17,8 @@ const TOUCH = 0.0036;   // so nah müssen sich zwei Fahrbahnmitten kommen
 function network(d, dev, count) {
   const sites = Object.values(districtSites(d, defs)).slice(0, count), tree = roadTree(Object.fromEntries(sites.map((s, i) => [i, s])), sites.map((_, i) => String(i)));
   const siteRoads = Object.entries(tree).filter(([, p]) => p).map(([i, p]) => [sites[i].p, sites[p].p]);
-  const { roads } = planCity(d, buildTerrain(d, defs, { dev }), { sites, siteRoads });
+  const g = buildTerrain(d, defs, { dev }), { roads, lanes } = planCity(d, g, { sites, siteRoads });
+
   const straight = ([a, b]) => Array.from({ length: 41 }, (_, i) => { const q = a.map((x, j) => x + (b[j] - x) * i / 40); return q.map((x) => x / Math.hypot(...q)); });
   const ways = [...roads.map((r) => ({ ...r, pts: r.path })), ...siteRoads.map((r) => ({ pts: straight(r), fixed: true }))];
   const C = 0.005, cells = new Map(), key = (p) => p.map((x) => Math.floor(x / C));
@@ -46,7 +47,17 @@ function network(d, dev, count) {
     for (const p of [w.pts[0], w.pts[w.pts.length - 1]]) if (!onPad(p) && [...touching(p)].every((o) => o === i)) open.push(p);
   });
   const groups = townsOf(d, dev).map((t) => new Set(ways.map((w, i) => (w.pts.some((p) => dist(p, t.p) < 0.1) ? root(i) : null)).filter((x) => x !== null)).size);
-  return { open, groups };
+  // Fahrzeuge bleiben auf gebauten Fahrbahnen (nicht im Wasser, nicht im Boden) und springen nicht
+  const mids = roads.flatMap((r) => r.left.flatMap((l, i) => { const m = l.map((x, j) => (x + r.right[i][j]) / 2); if (!i) return [m]; const o = r.left[i - 1].map((x, j) => (x + r.right[i - 1][j]) / 2); return [0.25, 0.5, 0.75, 1].map((f) => o.map((x, j) => x + (m[j] - x) * f)); })), near = new Map(), nk = (p) => p.map((x) => Math.floor(x / 0.006)).join();
+  mids.forEach((p) => { const k = nk(p); if (!near.has(k)) near.set(k, []); near.get(k).push(p); });
+  const onRoad = (p) => { const [x, y, z] = nk(p).split(',').map(Number); for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) for (const c of [-1, 0, 1]) if ((near.get([x + a, y + b, z + c].join()) || []).some((q) => dist(p, q) < 0.0045)) return true; return false; };
+  const astray = [];
+  for (const l of lanes.filter((x) => !x.boat)) l.points.forEach((p, i) => {
+    const n = p.map((x) => x / Math.hypot(...p));
+    if (!onRoad(p) || Math.hypot(...p) - 1 < g.sample(n).height || (i && dist(p, l.points[i - 1]) > l.length / (l.points.length - 1) * 1.01 + 1e-9)) astray.push(p);
+  });
+  return { open, groups, astray };
+
 }
 
 /** Prüft jede Welt in drei Entwicklungsstufen mit wachsender Zahl bebauter Plätze. */
@@ -55,5 +66,6 @@ export function checkWorlds(worlds) {
     const n = network(d, dev, count), where = `${d.type} ${d.seed} Stufe ${dev}`;
     assert.deepEqual(n.groups, n.groups.map(() => 1), `${where}: Netz einer Stadt zerfällt`);
     assert.equal(n.open.length, 0, `${where}: ${n.open.length} Straßen enden im Leeren`);
+    assert.equal(n.astray.length, 0, `${where}: ${n.astray.length} Fahrzeugpunkte neben der Fahrbahn oder im Boden`);
   }
 }
